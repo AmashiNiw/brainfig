@@ -1,0 +1,141 @@
+"""Split chord diagram for directed or bipartite ROI x ROI coupling (e.g. SC -> FC)."""
+from __future__ import annotations
+
+from typing import Optional, Tuple
+
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.collections import LineCollection
+from matplotlib.patches import Patch
+
+from .atlas import Atlas
+from .style import lighten
+
+
+def top_edges(W, top_pct: Optional[float] = 5.0, threshold: Optional[float] = None,
+              max_edges: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Rows, columns and weights of the strongest entries, sorted by decreasing weight.
+
+    Keeps entries ``>= threshold`` if given, else the top ``top_pct`` percent of all entries.
+    """
+    W = np.asarray(W, float)
+    if threshold is None:
+        threshold = np.percentile(W, 100 - top_pct)
+    r, c = np.nonzero(W >= threshold)
+    w = W[r, c]
+    o = np.argsort(-w, kind="stable")
+    if max_edges is not None:
+        o = o[:max_edges]
+    return r[o], c[o], w[o]
+
+
+def _side_angles(atlas: Atlas, start: float, sweep: float, pad: float):
+    """Angles for each ROI and network span on one side; ``sweep`` is signed (degrees)."""
+    blocks = atlas.blocks
+    usable = abs(sweep) - pad * (len(blocks) - 1)
+    sign = np.sign(sweep)
+    roi_theta = np.zeros(atlas.n_rois)
+    spans, a = [], start
+    for k, _, _ in blocks:
+        members = atlas.members(k)
+        span = usable * len(members) / atlas.n_rois
+        for r, roi in enumerate(members):
+            roi_theta[roi] = a + sign * span * (r + 0.5) / len(members)
+        spans.append((k, a, a + sign * span))
+        a += sign * (span + pad)
+    return roi_theta, spans
+
+
+def _band(ax, t0, t1, r0, r1, color, zorder=3):
+    ts = np.radians(np.linspace(t0, t1, 64))
+    x = np.concatenate([r1 * np.cos(ts), r0 * np.cos(ts[::-1])])
+    y = np.concatenate([r1 * np.sin(ts), r0 * np.sin(ts[::-1])])
+    ax.fill(x, y, color=color, linewidth=0, zorder=zorder)
+
+
+def plot_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 5.0, threshold: Optional[float] = None,
+               max_edges: Optional[int] = None, row_label: str = "Structure", col_label: str = "Function",
+               ribbon_color: str = "#A0A0A0", ribbon_alpha: Tuple[float, float] = (0.2, 0.7),
+               ribbon_width: Tuple[float, float] = (0.3, 1.2), gap_deg: float = 6.0, pad_deg: float = 3.0,
+               arc_width: float = 0.12, lighten_cols: float = 0.35, roi_ticks: bool = True,
+               network_labels: bool = True, legend: bool = False, title: Optional[str] = None,
+               fontsize: Optional[float] = None):
+    """Chord diagram with row ROIs on the right half and column ROIs on the left half.
+
+    ``W[i, j]`` is the coupling from row ROI ``i`` (e.g. a structural region) to column ROI
+    ``j`` (e.g. a functional region). Both halves list networks from top to bottom in atlas
+    order. ``ribbon_color`` is a colour, or ``"network"`` to colour ribbons by the row ROI's
+    network. Returns the number of ribbons drawn.
+    """
+    W = atlas.check(W).astype(float)
+    if ax is None:
+        _, ax = plt.subplots(figsize=(5, 5.4))
+    ax.set_aspect("equal")
+    ax.axis("off")
+    lim = 1.42
+    ax.set_xlim(-lim, lim)
+    ax.set_ylim(-lim - 0.12, lim)
+
+    half = 180.0 - gap_deg
+    col_theta, col_spans = _side_angles(atlas, 90 + gap_deg / 2, half, pad_deg)   # left, top -> bottom
+    row_theta, row_spans = _side_angles(atlas, 90 - gap_deg / 2, -half, pad_deg)  # right, top -> bottom
+
+    r_in, r_out = 1.0, 1.0 + arc_width
+    for spans, thetas, light in ((col_spans, col_theta, lighten_cols), (row_spans, row_theta, 0.0)):
+        for k, t0, t1 in spans:
+            color = lighten(atlas.network_colors[k], light) if light else atlas.network_colors[k]
+            _band(ax, t0, t1, r_in, r_out, color)
+            if roi_ticks:
+                members = atlas.members(k)
+                step = (t1 - t0) / len(members)
+                for m in range(1, len(members)):
+                    t = np.radians(t0 + m * step)
+                    ax.plot([r_in * np.cos(t), r_out * np.cos(t)], [r_in * np.sin(t), r_out * np.sin(t)],
+                            color="white", linewidth=0.4, alpha=0.6, zorder=4)
+            if network_labels:
+                name = atlas.network_names[k]
+                tc = (t0 + t1) / 2
+                c, s = np.cos(np.radians(tc)), np.sin(np.radians(tc))
+                if abs(t1 - t0) >= 4.0 * len(name):  # wide arc: text runs along the arc
+                    rot = (tc - 90 + 90) % 180 - 90
+                    ax.text(1.22 * c, 1.22 * s, name, ha="center", va="center", rotation=rot,
+                            rotation_mode="anchor", fontsize=fontsize, fontweight="bold", color="#333333")
+                else:  # narrow arc: text points outwards so neighbours do not collide
+                    rot = tc if c >= 0 else tc - 180
+                    ax.text(1.16 * c, 1.16 * s, name, ha="left" if c >= 0 else "right", va="center",
+                            rotation=rot, rotation_mode="anchor", fontsize=fontsize, fontweight="bold",
+                            color="#333333")
+
+    ax.plot([0, 0], [-1.25, 1.25], color="#888888", linewidth=1.0, linestyle=(0, (5, 3)), alpha=0.6, zorder=0)
+    ax.text(-0.8, -lim, col_label, ha="center", va="top", fontsize=fontsize, fontweight="bold", color="#444444")
+    ax.text(0.8, -lim, row_label, ha="center", va="top", fontsize=fontsize, fontweight="bold", color="#444444")
+
+    rows, cols, w = top_edges(W, top_pct=top_pct, threshold=threshold, max_edges=max_edges)
+    if len(w):
+        s = w / w.max() if w.max() > 0 else np.ones_like(w)
+        t = np.linspace(0, 1, 48)[:, None]
+        p0 = np.c_[np.cos(np.radians(row_theta[rows])), np.sin(np.radians(row_theta[rows]))] * (r_in - 0.01)
+        p2 = np.c_[np.cos(np.radians(col_theta[cols])), np.sin(np.radians(col_theta[cols]))] * (r_in - 0.01)
+        # quadratic Bezier through the centre: (1-t)^2 p0 + t^2 p2
+        curves = (1 - t)[None] ** 2 * p0[:, None, :] + (t ** 2)[None] * p2[:, None, :]
+        if ribbon_color == "network":
+            base = [atlas.network_colors[atlas.networks[i]] for i in rows]
+        else:
+            base = [ribbon_color] * len(rows)
+        from matplotlib.colors import to_rgba
+        a0, a1 = ribbon_alpha
+        colors = [to_rgba(c, a0 + (a1 - a0) * v) for c, v in zip(base, s)]
+        widths = ribbon_width[0] + (ribbon_width[1] - ribbon_width[0]) * s
+        # weakest first so strong ribbons sit on top
+        lc = LineCollection(curves[::-1], colors=colors[::-1], linewidths=widths[::-1], zorder=2,
+                            capstyle="round")
+        ax.add_collection(lc)
+
+    if legend:
+        handles = [Patch(color=atlas.network_colors[k], label=(atlas.network_fullnames or atlas.network_names)[k])
+                   for k in atlas.present]
+        ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=4, frameon=False,
+                  fontsize=fontsize)
+    if title:
+        ax.set_title(title, fontweight="bold")
+    return len(w)
