@@ -124,3 +124,69 @@ def test_paper_and_savefig(tmp_path):
         paths = bf.savefig(fig, str(tmp_path / "sub" / "fig"))
     assert [p.split(".")[-1] for p in paths] == ["pdf", "png"]
     assert all((tmp_path / "sub" / f"fig.{e}").exists() for e in ("pdf", "png"))
+
+
+def xia_atlas():
+    a = bf.Atlas.load("aal116").merge_networks({"Att": ["dAtt", "vAtt"]}, fullnames={"Att": "Attention"})
+    return a.reorder_networks(["Sub", "VS", "SM", "Att", "LM", "FP", "DMN"])
+
+
+def test_merge_and_reorder_networks(aal):
+    a = xia_atlas()
+    assert a.network_names == ("Sub", "VS", "SM", "Att", "LM", "FP", "DMN")
+    att = aal.members(aal.network_names.index("dAtt")).tolist() + aal.members(aal.network_names.index("vAtt")).tolist()
+    assert sorted(a.members(3).tolist()) == sorted(att)
+    assert a.network_fullnames[3] == "Attention" and a.network_fullnames[0] == aal.network_fullnames[0]
+    assert a.labels == aal.labels and a.codes is not None
+    with pytest.raises(ValueError):
+        aal.merge_networks({"X": ["nope"]})
+    with pytest.raises(ValueError):
+        aal.reorder_networks(["Sub", "VS"])
+
+
+def test_circle_chord(aal):
+    rng = np.random.default_rng(3)
+    X = rng.random((116, 116))
+    S = X + X.T
+    fig, axes = plt.subplots(1, 3, figsize=(15, 5))
+    n = bf.plot_circle_chord(S, xia_atlas(), ax=axes[0], top_pct=2, legend=True)
+    m = 116 * 115 // 2
+    assert n == int(np.ceil(0.02 * m))  # undirected: each pair once
+    n2 = bf.plot_circle_chord(X, aal, ax=axes[1], top_pct=1)  # directed: ordered pairs
+    assert n2 == int(np.ceil(0.01 * 116 * 115))
+    bf.plot_circle_chord(S, aal, ax=axes[2], max_edges=20, node_values=S.sum(0))
+    with pytest.raises(ValueError):
+        bf.plot_circle_chord(S, aal, node_values=np.ones(5))
+    fig.canvas.draw()
+
+
+def _synthetic_volume():
+    nib = pytest.importorskip("nibabel")
+    pytest.importorskip("nilearn")
+    aff = np.array([[-2, 0, 0, 90], [0, 2, 0, -126], [0, 0, 2, -72], [0, 0, 0, 1]], float)
+    ijk = np.indices((91, 109, 91)).reshape(3, -1).T
+    xyz = ijk @ aff[:3, :3].T + aff[:3, 3]
+    lab = np.zeros(len(ijk), np.int16)
+    lab[xyz[:, 0] < 0] = 7      # left hemisphere
+    lab[xyz[:, 0] > 0] = 9      # right hemisphere
+    atlas = bf.Atlas.from_assignment([0, 1], ["L", "R"], labels=["Left", "Right"], codes=[7, 9],
+                                     coords=[[-40, 0, 10], [40, 0, 10]])
+    return nib.Nifti1Image(lab.reshape(91, 109, 91), aff), atlas
+
+
+def test_paint_and_vertex_rois():
+    img, atlas = _synthetic_volume()
+    painted = np.asarray(bf.brain.paint([0.25, 0.75], atlas, atlas_img=img).dataobj)
+    assert set(np.unique(painted)) == {0.0, 0.25, 0.75}
+    left = bf.brain.vertex_rois(atlas, "left", atlas_img=img)
+    right = bf.brain.vertex_rois(atlas, "right", atlas_img=img)
+    assert (left == 0).mean() > 0.95 and (right == 1).mean() > 0.95
+
+
+def test_plot_brain_renders():
+    img, atlas = _synthetic_volume()
+    fig, axes = bf.brain.plot_brain([0.2, 0.9], atlas, atlas_img=img, threshold=0.5, cbar_label="v")
+    assert len(axes) == 4
+    fig.canvas.draw()
+    with pytest.raises(ValueError):
+        bf.brain.plot_brain([1.0], atlas, atlas_img=img)

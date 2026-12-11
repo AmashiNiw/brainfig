@@ -139,3 +139,132 @@ def plot_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 5.0, thresho
     if title:
         ax.set_title(title, fontweight="bold")
     return len(w)
+
+
+def _ring(atlas: Atlas, start: float, clockwise: bool, pad: float):
+    """Angle of every ROI and the span of every network around a full circle."""
+    blocks = atlas.blocks
+    usable = 360.0 - pad * len(blocks)
+    sign = -1.0 if clockwise else 1.0
+    theta = np.zeros(atlas.n_rois)
+    spans, a = [], start - sign * pad / 2
+    for k, _, _ in blocks:
+        members = atlas.members(k)
+        span = usable * len(members) / atlas.n_rois
+        for r, roi in enumerate(members):
+            theta[roi] = a + sign * span * (r + 0.5) / len(members)
+        spans.append((k, a, a + sign * span))
+        a += sign * (span + pad)
+    return theta, spans
+
+
+def _luminance(color) -> float:
+    from matplotlib.colors import to_rgb
+    r, g, b = to_rgb(color)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def plot_circle_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 2.0,
+                      threshold: Optional[float] = None, max_edges: Optional[int] = None,
+                      symmetric: Optional[bool] = None, node_values=None,
+                      ribbon_color: str = "#B4B4B4", ribbon_alpha: Tuple[float, float] = (0.45, 0.9),
+                      ribbon_width: Tuple[float, float] = (0.4, 3.5), start_deg: float = 90.0,
+                      clockwise: bool = True, pad_deg: float = 2.5, roi_boxes: bool = True,
+                      network_labels: bool = True, legend: bool = False, title: Optional[str] = None,
+                      fontsize: Optional[float] = None):
+    """Full-circle chord diagram of the strongest connections within one connectome.
+
+    Networks sit around the circle in atlas order (clockwise from the top by default), with
+    one box per ROI on the inner ring. ``W`` is treated as undirected when it is symmetric
+    (or ``symmetric=True``), so each connection is drawn once. Ribbon width and opacity
+    follow the weight. ROI boxes are filled when the ROI has a drawn connection, or, with
+    ``node_values`` (e.g. node importance), shaded by value. Returns the number of ribbons.
+    """
+    from matplotlib.colors import to_rgba
+
+    W = atlas.check(W).astype(float)
+    if symmetric is None:
+        symmetric = np.allclose(W, W.T, equal_nan=True)
+    n = atlas.n_rois
+    iu = np.triu_indices(n, 1) if symmetric else np.nonzero(~np.eye(n, dtype=bool))
+    vals = W[iu]
+    if threshold is None:
+        threshold = np.percentile(vals, 100 - top_pct)
+    keep = np.flatnonzero(vals >= threshold)
+    keep = keep[np.argsort(-vals[keep], kind="stable")]
+    if max_edges is not None:
+        keep = keep[:max_edges]
+    rows, cols, w = iu[0][keep], iu[1][keep], vals[keep]
+
+    if ax is None:
+        _, ax = plt.subplots(figsize=(5.2, 5.2))
+    ax.set_aspect("equal")
+    ax.axis("off")
+    ax.set_xlim(-1.2, 1.2)
+    ax.set_ylim(-1.2, 1.2)
+
+    theta, spans = _ring(atlas, start_deg, clockwise, pad_deg)
+    r_rib, r_box0, r_box1, r_arc0, r_arc1 = 0.84, 0.86, 0.93, 0.955, 1.10
+
+    # ribbons: quadratic Bezier bending towards the centre, more for distant ROIs
+    if len(w):
+        s = w / w.max() if w.max() > 0 else np.ones_like(w)
+        u0 = np.c_[np.cos(np.radians(theta[rows])), np.sin(np.radians(theta[rows]))]
+        u2 = np.c_[np.cos(np.radians(theta[cols])), np.sin(np.radians(theta[cols]))]
+        ctrl = (u0 + u2) / 2 * r_rib * 0.45
+        t = np.linspace(0, 1, 48)[None, :, None]
+        curves = (1 - t) ** 2 * (u0 * r_rib)[:, None] + 2 * (1 - t) * t * ctrl[:, None] + t ** 2 * (u2 * r_rib)[:, None]
+        if ribbon_color == "network":
+            base = [atlas.network_colors[atlas.networks[i]] for i in rows]
+        else:
+            base = [ribbon_color] * len(rows)
+        a0, a1 = ribbon_alpha
+        colors = [to_rgba(c, a0 + (a1 - a0) * v) for c, v in zip(base, s)]
+        widths = ribbon_width[0] + (ribbon_width[1] - ribbon_width[0]) * s
+        ax.add_collection(LineCollection(curves[::-1], colors=colors[::-1], linewidths=widths[::-1],
+                                         zorder=2, capstyle="butt"))
+
+    # ROI boxes on the inner ring
+    if roi_boxes:
+        if node_values is not None:
+            v = np.asarray(node_values, float)
+            if v.shape != (n,):
+                raise ValueError(f"node_values must have {n} entries")
+            lo, hi = np.nanmin(v), np.nanmax(v)
+            level = (v - lo) / (hi - lo) if hi > lo else np.ones(n)
+        else:
+            level = np.zeros(n)
+            level[np.unique(np.r_[rows, cols])] = 1.0
+        for k, t0, t1 in spans:
+            members = atlas.members(k)
+            step = (t1 - t0) / len(members)
+            for r, roi in enumerate(members):
+                a = t0 + step * (r + 0.1)
+                b = t0 + step * (r + 0.9)
+                face = lighten(atlas.network_colors[k], 1 - level[roi]) if level[roi] > 0 else "white"
+                _band(ax, a, b, r_box0, r_box1, face, zorder=3)
+                ts = np.radians(np.linspace(a, b, 12))
+                x = np.r_[r_box0 * np.cos(ts), r_box1 * np.cos(ts[::-1]), r_box0 * np.cos(ts[0])]
+                y = np.r_[r_box0 * np.sin(ts), r_box1 * np.sin(ts[::-1]), r_box0 * np.sin(ts[0])]
+                ax.plot(x, y, color=atlas.network_colors[k], linewidth=0.4, zorder=4)
+
+    # network arcs with labels inside
+    for k, t0, t1 in spans:
+        color = atlas.network_colors[k]
+        _band(ax, t0, t1, r_arc0, r_arc1, color)
+        if network_labels:
+            tc = (t0 + t1) / 2
+            rot = (tc - 90 + 90) % 180 - 90
+            ax.text((r_arc0 + r_arc1) / 2 * np.cos(np.radians(tc)), (r_arc0 + r_arc1) / 2 * np.sin(np.radians(tc)),
+                    atlas.network_names[k], ha="center", va="center", rotation=rot, rotation_mode="anchor",
+                    fontsize=fontsize, color="white" if _luminance(color) < 0.55 else "#222222", zorder=5)
+
+    if legend:
+        full = atlas.network_fullnames or atlas.network_names
+        handles = [Patch(color=atlas.network_colors[k], label=atlas.network_names[k] if full[k] == atlas.network_names[k]
+                         else f"{atlas.network_names[k]} - {full[k]}") for k in atlas.present]
+        ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.02), ncol=3, frameon=False,
+                  fontsize=fontsize)
+    if title:
+        ax.set_title(title)
+    return len(w)

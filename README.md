@@ -30,6 +30,29 @@ atlas = bf.Atlas.from_assignment("yeo8_aal116.npy", ["Sub", "VS", "SM", "dAtt", 
 
 A matrix whose size does not match the atlas raises an error; there is no silent fallback partition.
 
+Merge or reorder networks, e.g. the seven subnetworks of Xia et al. (2025, *Medical Image Analysis*), where dorsal and ventral attention form one network:
+
+```python
+xia = (bf.Atlas.load("aal116")
+         .merge_networks({"Att": ["dAtt", "vAtt"]}, fullnames={"Att": "Attention"})
+         .reorder_networks(["Sub", "VS", "SM", "Att", "LM", "FP", "DMN"]))
+bf.plot_circle_chord(edge_importance, xia, top_pct=2, legend=True)   # full-circle chord, one connectome
+```
+
+## ROI values on the brain
+
+Needs `pip install "brainfig[brain]"` (nilearn). The cortical surface is nilearn's bundled fsaverage5; the AAL volume is fetched by nilearn on first use (or pass `atlas_img=` / `data_dir=`).
+
+```python
+fig, axes = bf.brain.plot_brain(node_importance, atlas, threshold=0.5, cmap="winter_r",
+                                cbar_label="Node importance")            # lateral + medial, both hemispheres
+bf.brain.plot_brain_glass(node_importance, atlas)                        # glass brain: includes subcortex and cerebellum
+bf.brain.plot_brain_nodes(node_importance, atlas, threshold=0.5)         # markers at ROI centroids, no volume needed
+img = bf.brain.paint(node_importance, atlas)                             # NIfTI with each ROI set to its value
+```
+
+Each surface vertex takes the most frequent ROI sampled between the white and pial surfaces, so region borders stay sharp. Subcortical and cerebellar ROIs do not reach the cortical surface; use the glass-brain or node view for them. `plot_brain` accepts a matplotlib `SubFigure` as `fig=`, so brain views and chords can share one figure (see `scripts/demo_xia_style.py`).
+
 ## The AAL-116 network table
 
 `src/brainfig/data/aal116.csv` is built by `scripts/build_aal116_yeo7.py` from voxel overlap between the AAL-116 SPM12 volume (as fetched by `nilearn.datasets.fetch_atlas_aal`) and the Yeo et al. (2011) 7-network MNI152 volume (liberal mask, shipped with FreeSurfer):
@@ -47,7 +70,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[test]"
 .venv/bin/python -m pytest
 ```
 
-`scripts/reproduce_brain_fc_sc.py` rebuilds the GM-SSFuse interaction figures from saved coupling matrices and checks the network-level values against the original notebook code.
+`scripts/reproduce_brain_fc_sc.py` rebuilds the GM-SSFuse interaction figures from saved coupling matrices and checks the network-level values against the original notebook code. `scripts/demo_xia_style.py` lays out Figs 4 and 9 of Xia et al. (2025) from PPMI connectomes.
 
 ## License
 
