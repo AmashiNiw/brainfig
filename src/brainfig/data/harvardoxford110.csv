@@ -1,0 +1,119 @@
+# Harvard-Oxford cortical (lateralized, 96) and subcortical (14 deep grey structures) atlases,
+# max-probability maps thresholded at 25%, 1 mm, as distributed with FSL and fetched by nilearn.
+# Desikan et al. 2006; Frazier et al. 2005; Makris et al. 2006; Goldstein et al. 2007.
+# Codes 1-96: cortical (FSL lateralized order); 100 + FSL value: subcortical (they win overlaps).
+# Labels volume: brainfig.volumes.harvard_oxford. x,y,z: MNI centroid (mm) of the region.
+# yeo7: Yeo et al. (2011) 7 networks (MNI152 liberal mask), majority vote over 1 mm voxels, left/right pairs pooled;
+#   0 = Sub, used when coverage (share of region inside the Yeo cortical mask) < 0.3.
+#   frac_*: share of the region's in-mask voxels in each network. Built by scripts/build_yeo7_overlap.py.
+index,label,code,x,y,z,yeo7,coverage,purity,runner_up,runner_up_share,frac_VS,frac_SM,frac_dAtt,frac_vAtt,frac_LM,frac_FP,frac_DMN,assigned_by
+0,Left Frontal Pole,1,-24.7,52.9,7.5,6,0.874,0.412,7,0.390,0.000,0.000,0.000,0.073,0.125,0.412,0.390,overlap
+1,Right Frontal Pole,2,26.1,52.2,8.2,6,0.874,0.412,7,0.390,0.000,0.000,0.000,0.073,0.125,0.412,0.390,overlap
+2,Left Insular Cortex,3,-36.4,1.2,0.1,4,0.923,0.692,2,0.204,0.000,0.204,0.000,0.692,0.001,0.087,0.016,overlap
+3,Right Insular Cortex,4,37.4,2.5,-0.2,4,0.923,0.692,2,0.204,0.000,0.204,0.000,0.692,0.001,0.087,0.016,overlap
+4,Left Superior Frontal Gyrus,5,-13.9,18.8,56.1,7,0.921,0.457,6,0.214,0.000,0.064,0.137,0.128,0.000,0.214,0.457,overlap
+5,Right Superior Frontal Gyrus,6,14.8,18.3,57.0,7,0.921,0.457,6,0.214,0.000,0.064,0.137,0.128,0.000,0.214,0.457,overlap
+6,Left Middle Frontal Gyrus,7,-38.1,18.4,42.1,6,0.903,0.675,7,0.226,0.000,0.002,0.069,0.028,0.000,0.675,0.226,overlap
+7,Right Middle Frontal Gyrus,8,39.1,18.6,42.8,6,0.903,0.675,7,0.226,0.000,0.002,0.069,0.028,0.000,0.675,0.226,overlap
+8,"Left Inferior Frontal Gyrus, pars triangularis",9,-49.7,28.5,8.7,7,0.961,0.559,6,0.396,0.000,0.000,0.000,0.045,0.000,0.396,0.559,overlap
+9,"Right Inferior Frontal Gyrus, pars triangularis",10,51.9,27.8,7.7,7,0.961,0.559,6,0.396,0.000,0.000,0.000,0.045,0.000,0.396,0.559,overlap
+10,"Left Inferior Frontal Gyrus, pars opercularis",11,-50.6,14.5,15.4,6,0.945,0.421,7,0.262,0.000,0.000,0.101,0.216,0.000,0.421,0.262,overlap
+11,"Right Inferior Frontal Gyrus, pars opercularis",12,52.2,15.4,16.2,6,0.945,0.421,7,0.262,0.000,0.000,0.101,0.216,0.000,0.421,0.262,overlap
+12,Left Precentral Gyrus,13,-33.4,-11.9,49.5,2,0.857,0.685,3,0.187,0.000,0.685,0.187,0.109,0.000,0.019,0.000,overlap
+13,Right Precentral Gyrus,14,34.6,-10.8,50.1,2,0.857,0.685,3,0.187,0.000,0.685,0.187,0.109,0.000,0.019,0.000,overlap
+14,Left Temporal Pole,15,-40.5,11.1,-29.6,5,0.878,0.638,7,0.280,0.000,0.060,0.000,0.022,0.638,0.000,0.280,overlap
+15,Right Temporal Pole,16,40.6,13.0,-29.6,5,0.878,0.638,7,0.280,0.000,0.060,0.000,0.022,0.638,0.000,0.280,overlap
+16,"Left Superior Temporal Gyrus, anterior division",17,-56.2,-3.9,-8.0,7,0.995,0.611,2,0.389,0.000,0.389,0.000,0.000,0.000,0.000,0.611,overlap
+17,"Right Superior Temporal Gyrus, anterior division",18,57.5,-0.8,-10.2,7,0.995,0.611,2,0.389,0.000,0.389,0.000,0.000,0.000,0.000,0.611,overlap
+18,"Left Superior Temporal Gyrus, posterior division",19,-62.3,-29.2,3.8,2,1.000,0.672,7,0.328,0.000,0.672,0.000,0.000,0.000,0.000,0.328,overlap
+19,"Right Superior Temporal Gyrus, posterior division",20,61.3,-24.0,1.6,2,1.000,0.672,7,0.328,0.000,0.672,0.000,0.000,0.000,0.000,0.328,overlap
+20,"Left Middle Temporal Gyrus, anterior division",21,-57.5,-4.2,-22.1,7,0.972,0.992,5,0.006,0.000,0.002,0.000,0.000,0.006,0.000,0.992,overlap
+21,"Right Middle Temporal Gyrus, anterior division",22,57.9,-1.5,-24.5,7,0.972,0.992,5,0.006,0.000,0.002,0.000,0.000,0.006,0.000,0.992,overlap
+22,"Left Middle Temporal Gyrus, posterior division",23,-60.9,-27.4,-11.0,7,0.923,0.914,6,0.075,0.000,0.011,0.000,0.000,0.000,0.075,0.914,overlap
+23,"Right Middle Temporal Gyrus, posterior division",24,61.1,-22.5,-12.1,7,0.923,0.914,6,0.075,0.000,0.011,0.000,0.000,0.000,0.075,0.914,overlap
+24,"Left Middle Temporal Gyrus, temporooccipital part",25,-57.6,-53.0,0.8,3,0.939,0.337,6,0.224,0.002,0.004,0.337,0.215,0.000,0.224,0.218,overlap
+25,"Right Middle Temporal Gyrus, temporooccipital part",26,58.2,-49.2,1.6,3,0.939,0.337,6,0.224,0.002,0.004,0.337,0.215,0.000,0.224,0.218,overlap
+26,"Left Inferior Temporal Gyrus, anterior division",27,-48.1,-5.0,-39.2,5,0.954,0.820,7,0.180,0.000,0.000,0.000,0.000,0.820,0.000,0.180,overlap
+27,"Right Inferior Temporal Gyrus, anterior division",28,46.2,-2.4,-41.1,5,0.954,0.820,7,0.180,0.000,0.000,0.000,0.000,0.820,0.000,0.180,overlap
+28,"Left Inferior Temporal Gyrus, posterior division",29,-53.4,-28.5,-26.0,5,0.924,0.551,6,0.175,0.001,0.000,0.110,0.000,0.551,0.175,0.163,overlap
+29,"Right Inferior Temporal Gyrus, posterior division",30,53.4,-23.5,-28.1,5,0.924,0.551,6,0.175,0.001,0.000,0.110,0.000,0.551,0.175,0.163,overlap
+30,"Left Inferior Temporal Gyrus, temporooccipital part",31,-51.8,-53.4,-16.5,3,0.967,0.678,6,0.266,0.056,0.000,0.678,0.000,0.000,0.266,0.000,overlap
+31,"Right Inferior Temporal Gyrus, temporooccipital part",32,54.1,-49.9,-16.7,3,0.967,0.678,6,0.266,0.056,0.000,0.678,0.000,0.000,0.266,0.000,overlap
+32,Left Postcentral Gyrus,33,-38.4,-27.8,51.7,2,0.883,0.811,3,0.127,0.000,0.811,0.127,0.063,0.000,0.000,0.000,overlap
+33,Right Postcentral Gyrus,34,37.7,-26.4,52.6,2,0.883,0.811,3,0.127,0.000,0.811,0.127,0.063,0.000,0.000,0.000,overlap
+34,Left Superior Parietal Lobule,35,-29.3,-49.5,57.5,3,0.902,0.700,2,0.219,0.008,0.219,0.700,0.004,0.000,0.069,0.000,overlap
+35,Right Superior Parietal Lobule,36,29.2,-47.8,58.9,3,0.902,0.700,2,0.219,0.008,0.219,0.700,0.004,0.000,0.069,0.000,overlap
+36,"Left Supramarginal Gyrus, anterior division",37,-56.8,-32.8,37.2,4,0.959,0.551,3,0.362,0.000,0.000,0.362,0.551,0.000,0.086,0.000,overlap
+37,"Right Supramarginal Gyrus, anterior division",38,58.4,-27.1,37.8,4,0.959,0.551,3,0.362,0.000,0.000,0.362,0.551,0.000,0.086,0.000,overlap
+38,"Left Supramarginal Gyrus, posterior division",39,-54.9,-46.0,33.2,6,0.984,0.444,4,0.285,0.000,0.073,0.051,0.285,0.000,0.444,0.147,overlap
+39,"Right Supramarginal Gyrus, posterior division",40,55.2,-40.4,33.6,6,0.984,0.444,4,0.285,0.000,0.073,0.051,0.285,0.000,0.444,0.147,overlap
+40,Left Angular Gyrus,41,-50.4,-55.7,29.8,7,0.955,0.703,6,0.211,0.000,0.002,0.047,0.037,0.000,0.211,0.703,overlap
+41,Right Angular Gyrus,42,51.9,-51.8,32.4,7,0.955,0.703,6,0.211,0.000,0.002,0.047,0.037,0.000,0.211,0.703,overlap
+42,"Left Lateral Occipital Cortex, superior division",43,-32.0,-72.9,38.0,3,0.934,0.418,1,0.274,0.274,0.000,0.418,0.001,0.000,0.096,0.211,overlap
+43,"Right Lateral Occipital Cortex, superior division",44,33.0,-71.1,38.9,3,0.934,0.418,1,0.274,0.274,0.000,0.418,0.001,0.000,0.096,0.211,overlap
+44,"Left Lateral Occipital Cortex, inferior division",45,-45.1,-75.5,-1.9,1,0.913,0.818,3,0.180,0.818,0.000,0.180,0.001,0.000,0.001,0.000,overlap
+45,"Right Lateral Occipital Cortex, inferior division",46,45.5,-73.9,-1.6,1,0.913,0.818,3,0.180,0.818,0.000,0.180,0.001,0.000,0.001,0.000,overlap
+46,Left Intracalcarine Cortex,47,-10.1,-75.0,8.0,1,0.935,1.000,2,0.000,1.000,0.000,0.000,0.000,0.000,0.000,0.000,overlap
+47,Right Intracalcarine Cortex,48,11.9,-73.4,8.4,1,0.935,1.000,2,0.000,1.000,0.000,0.000,0.000,0.000,0.000,0.000,overlap
+48,Left Frontal Medial Cortex,49,-4.8,43.5,-18.2,5,0.939,0.588,7,0.412,0.000,0.000,0.000,0.000,0.588,0.000,0.412,overlap
+49,Right Frontal Medial Cortex,50,4.7,42.9,-18.7,5,0.939,0.588,7,0.412,0.000,0.000,0.000,0.000,0.588,0.000,0.412,overlap
+50,Left Juxtapositional Lobule Cortex (formerly Supplementary Motor Cortex),51,-5.0,-2.8,56.2,2,0.915,0.573,4,0.416,0.000,0.573,0.000,0.416,0.000,0.000,0.011,overlap
+51,Right Juxtapositional Lobule Cortex (formerly Supplementary Motor Cortex),52,6.1,-2.9,57.5,2,0.915,0.573,4,0.416,0.000,0.573,0.000,0.416,0.000,0.000,0.011,overlap
+52,Left Subcallosal Cortex,53,-4.8,20.5,-14.7,5,0.781,0.876,7,0.124,0.000,0.000,0.000,0.000,0.876,0.000,0.124,overlap
+53,Right Subcallosal Cortex,54,4.6,20.7,-15.1,5,0.781,0.876,7,0.124,0.000,0.000,0.000,0.000,0.876,0.000,0.124,overlap
+54,Left Paracingulate Gyrus,55,-5.8,36.5,21.1,7,0.935,0.602,6,0.206,0.000,0.000,0.000,0.189,0.003,0.206,0.602,overlap
+55,Right Paracingulate Gyrus,56,6.6,36.7,22.4,7,0.935,0.602,6,0.206,0.000,0.000,0.000,0.189,0.003,0.206,0.602,overlap
+56,"Left Cingulate Gyrus, anterior division",57,-3.9,17.8,24.5,4,0.933,0.413,7,0.356,0.000,0.079,0.000,0.413,0.000,0.153,0.356,overlap
+57,"Right Cingulate Gyrus, anterior division",58,5.2,18.9,24.2,4,0.933,0.413,7,0.356,0.000,0.079,0.000,0.413,0.000,0.153,0.356,overlap
+58,"Left Cingulate Gyrus, posterior division",59,-5.2,-37.5,29.8,7,0.893,0.581,4,0.172,0.063,0.032,0.000,0.172,0.000,0.153,0.581,overlap
+59,"Right Cingulate Gyrus, posterior division",60,6.5,-35.8,30.2,7,0.893,0.581,4,0.172,0.063,0.032,0.000,0.172,0.000,0.153,0.581,overlap
+60,Left Precuneous Cortex,61,-7.2,-60.2,37.5,7,0.933,0.431,3,0.183,0.137,0.008,0.183,0.080,0.000,0.161,0.431,overlap
+61,Right Precuneous Cortex,62,8.8,-58.4,38.4,7,0.933,0.431,3,0.183,0.137,0.008,0.183,0.080,0.000,0.161,0.431,overlap
+62,Left Cuneal Cortex,63,-7.2,-80.5,27.0,1,0.918,0.996,6,0.003,0.996,0.000,0.000,0.000,0.000,0.003,0.000,overlap
+63,Right Cuneal Cortex,64,9.4,-78.2,28.0,1,0.918,0.996,6,0.003,0.996,0.000,0.000,0.000,0.000,0.003,0.000,overlap
+64,Left Frontal Orbital Cortex,65,-29.5,23.7,-16.6,5,0.869,0.466,7,0.421,0.000,0.000,0.000,0.043,0.466,0.070,0.421,overlap
+65,Right Frontal Orbital Cortex,66,29.1,23.1,-16.2,5,0.869,0.466,7,0.421,0.000,0.000,0.000,0.043,0.466,0.070,0.421,overlap
+66,"Left Parahippocampal Gyrus, anterior division",67,-22.0,-9.2,-30.6,5,0.782,0.975,7,0.020,0.005,0.000,0.000,0.000,0.975,0.000,0.020,overlap
+67,"Right Parahippocampal Gyrus, anterior division",68,22.5,-8.2,-30.6,5,0.782,0.975,7,0.020,0.005,0.000,0.000,0.000,0.975,0.000,0.020,overlap
+68,"Left Parahippocampal Gyrus, posterior division",69,-21.9,-32.5,-16.9,1,0.913,0.526,7,0.373,0.526,0.000,0.017,0.000,0.085,0.000,0.373,overlap
+69,"Right Parahippocampal Gyrus, posterior division",70,22.9,-30.5,-16.8,1,0.913,0.526,7,0.373,0.526,0.000,0.017,0.000,0.085,0.000,0.373,overlap
+70,Left Lingual Gyrus,71,-11.9,-66.1,-5.3,1,0.889,0.999,7,0.001,0.999,0.000,0.000,0.000,0.000,0.000,0.001,overlap
+71,Right Lingual Gyrus,72,13.9,-62.9,-4.9,1,0.889,0.999,7,0.001,0.999,0.000,0.000,0.000,0.000,0.000,0.001,overlap
+72,"Left Temporal Fusiform Cortex, anterior division",73,-31.9,-4.4,-41.9,5,0.945,1.000,1,0.000,0.000,0.000,0.000,0.000,1.000,0.000,0.000,overlap
+73,"Right Temporal Fusiform Cortex, anterior division",74,31.1,-2.8,-42.3,5,0.945,1.000,1,0.000,0.000,0.000,0.000,0.000,1.000,0.000,0.000,overlap
+74,"Left Temporal Fusiform Cortex, posterior division",75,-36.0,-29.5,-25.1,5,0.923,0.565,1,0.348,0.348,0.000,0.086,0.000,0.565,0.000,0.002,overlap
+75,"Right Temporal Fusiform Cortex, posterior division",76,36.3,-24.1,-27.8,5,0.923,0.565,1,0.348,0.348,0.000,0.086,0.000,0.565,0.000,0.002,overlap
+76,Left Temporal Occipital Fusiform Cortex,77,-33.5,-53.7,-16.0,1,0.917,0.873,3,0.127,0.873,0.000,0.127,0.000,0.000,0.000,0.000,overlap
+77,Right Temporal Occipital Fusiform Cortex,78,35.1,-50.1,-16.6,1,0.917,0.873,3,0.127,0.873,0.000,0.127,0.000,0.000,0.000,0.000,overlap
+78,Left Occipital Fusiform Gyrus,79,-26.6,-76.6,-13.6,1,0.886,0.999,3,0.001,0.999,0.000,0.001,0.000,0.000,0.000,0.000,overlap
+79,Right Occipital Fusiform Gyrus,80,27.3,-75.4,-12.3,1,0.886,0.999,3,0.001,0.999,0.000,0.001,0.000,0.000,0.000,0.000,overlap
+80,Left Frontal Opercular Cortex,81,-39.7,18.3,4.5,4,0.964,0.813,7,0.134,0.000,0.000,0.000,0.813,0.000,0.052,0.134,overlap
+81,Right Frontal Opercular Cortex,82,41.1,18.6,4.9,4,0.964,0.813,7,0.134,0.000,0.000,0.000,0.813,0.000,0.052,0.134,overlap
+82,Left Central Opercular Cortex,83,-48.0,-8.6,11.8,2,0.971,0.662,4,0.338,0.000,0.662,0.000,0.338,0.000,0.000,0.000,overlap
+83,Right Central Opercular Cortex,84,49.4,-5.8,11.1,2,0.971,0.662,4,0.338,0.000,0.662,0.000,0.338,0.000,0.000,0.000,overlap
+84,Left Parietal Opercular Cortex,85,-48.4,-31.9,20.5,2,0.967,0.569,4,0.431,0.000,0.569,0.000,0.431,0.000,0.000,0.000,overlap
+85,Right Parietal Opercular Cortex,86,48.9,-27.6,21.5,2,0.967,0.569,4,0.431,0.000,0.569,0.000,0.431,0.000,0.000,0.000,overlap
+86,Left Planum Polare,87,-46.6,-6.0,-7.3,2,0.965,0.539,4,0.423,0.000,0.539,0.000,0.423,0.022,0.000,0.016,overlap
+87,Right Planum Polare,88,48.0,-3.6,-7.2,2,0.965,0.539,4,0.423,0.000,0.539,0.000,0.423,0.022,0.000,0.016,overlap
+88,Left Heschl's Gyrus (includes H1 and H2),89,-45.2,-20.3,7.2,2,0.990,0.992,4,0.008,0.000,0.992,0.000,0.008,0.000,0.000,0.000,overlap
+89,Right Heschl's Gyrus (includes H1 and H2),90,46.1,-17.4,7.0,2,0.990,0.992,4,0.008,0.000,0.992,0.000,0.008,0.000,0.000,0.000,overlap
+90,Left Planum Temporale,91,-52.7,-29.7,10.8,2,0.955,0.932,4,0.058,0.000,0.932,0.000,0.058,0.000,0.000,0.010,overlap
+91,Right Planum Temporale,92,55.0,-25.1,12.1,2,0.955,0.932,4,0.058,0.000,0.932,0.000,0.058,0.000,0.000,0.010,overlap
+92,Left Supracalcarine Cortex,93,-5.6,-75.2,14.1,1,0.999,0.998,7,0.002,0.998,0.000,0.000,0.000,0.000,0.000,0.002,overlap
+93,Right Supracalcarine Cortex,94,10.2,-72.5,14.8,1,0.999,0.998,7,0.002,0.998,0.000,0.000,0.000,0.000,0.000,0.002,overlap
+94,Left Occipital Pole,95,-16.4,-96.5,6.8,1,0.888,0.998,3,0.002,0.998,0.000,0.002,0.000,0.000,0.000,0.000,overlap
+95,Right Occipital Pole,96,18.6,-95.1,8.5,1,0.888,0.998,3,0.002,0.998,0.000,0.002,0.000,0.000,0.000,0.000,overlap
+96,Left Thalamus,104,-9.8,-19.2,6.2,0,0.001,1.000,2,0.000,1.000,0.000,0.000,0.000,0.000,0.000,0.000,overlap
+97,Left Caudate,105,-12.7,9.2,9.7,0,0.000,0.000,2,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,overlap
+98,Left Putamen,106,-24.9,0.6,0.4,0,0.000,0.000,2,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,overlap
+99,Left Pallidum,107,-19.3,-5.1,-1.2,0,0.000,0.000,2,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,overlap
+100,Left Hippocampus,109,-24.8,-22.2,-14.4,0,0.019,0.564,1,0.275,0.275,0.000,0.000,0.000,0.161,0.000,0.564,overlap
+101,Left Amygdala,110,-22.6,-4.9,-18.1,0,0.017,1.000,1,0.000,0.000,0.000,0.000,0.000,1.000,0.000,0.000,overlap
+102,Left Accumbens,111,-9.5,11.4,-7.1,0,0.004,1.000,1,0.000,0.000,0.000,0.000,0.000,1.000,0.000,0.000,overlap
+103,Right Thalamus,115,10.8,-18.3,6.7,0,0.001,1.000,2,0.000,1.000,0.000,0.000,0.000,0.000,0.000,0.000,overlap
+104,Right Caudate,116,13.3,10.1,10.4,0,0.000,0.000,2,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,overlap
+105,Right Putamen,117,25.5,1.8,0.3,0,0.000,0.000,2,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,overlap
+106,Right Pallidum,118,19.9,-3.9,-1.2,0,0.000,0.000,2,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,overlap
+107,Right Hippocampus,119,26.3,-20.7,-14.5,0,0.019,0.564,1,0.275,0.275,0.000,0.000,0.000,0.161,0.000,0.564,overlap
+108,Right Amygdala,120,23.0,-3.7,-18.0,0,0.017,1.000,1,0.000,0.000,0.000,0.000,0.000,1.000,0.000,0.000,overlap
+109,Right Accumbens,121,9.4,12.2,-6.4,0,0.004,1.000,1,0.000,0.000,0.000,0.000,0.000,1.000,0.000,0.000,overlap

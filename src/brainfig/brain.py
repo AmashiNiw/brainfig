@@ -2,7 +2,8 @@
 
 Needs ``nilearn`` (and ``nibabel``): ``pip install brainfig[brain]``. The surface uses
 nilearn's bundled fsaverage5 meshes, so no surface download is needed. The bundled atlases
-fetch their labels volume (AAL SPM12, Schaefer 2018) through nilearn on first use; pass
+fetch their labels volume (AAL SPM12, Schaefer 2018, Harvard-Oxford) through nilearn on
+first use, or draw spheres around their coordinates (Power 264); pass
 ``atlas_img`` (a path or image) to use a local copy, or ``data_dir`` for nilearn's cache.
 """
 from __future__ import annotations
@@ -14,6 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import Normalize
 
+from . import volumes
 from .atlas import Atlas
 from .layout import Plot, _cell
 
@@ -52,10 +54,24 @@ def atlas_image(atlas: Atlas, atlas_img=None, data_dir: Optional[str] = None):
         elif kind[0] == "schaefer_2018":
             maps = datasets.fetch_atlas_schaefer_2018(n_rois=int(kind[1]), yeo_networks=int(kind[2]),
                                                       resolution_mm=1, data_dir=data_dir).maps
+        elif kind[0] == "harvard_oxford":
+            cort, sub = (datasets.fetch_atlas_harvard_oxford(f"{part}-maxprob-{kind[1]}-1mm", data_dir=data_dir).maps
+                         for part in ("cortl", "sub"))
+            return volumes.harvard_oxford(_load(cort), _load(sub))
         else:
             raise ValueError(f"unknown nilearn atlas {atlas.volume!r}")
-        return nib.load(maps) if isinstance(maps, (str, os.PathLike)) else maps
+        return _load(maps)
+    if atlas.volume.startswith("spheres:"):
+        if atlas.coords is None:
+            raise ValueError(f"{atlas.name} has no coordinates for its spheres")
+        return volumes.spheres(atlas.coords, float(atlas.volume.split(":")[1]), _codes(atlas))
     return nib.load(atlas.volume)
+
+
+def _load(maps):
+    import nibabel as nib
+
+    return nib.load(maps) if isinstance(maps, (str, os.PathLike)) else maps
 
 
 def _codes(atlas: Atlas) -> np.ndarray:

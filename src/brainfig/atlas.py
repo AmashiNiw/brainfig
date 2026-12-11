@@ -19,11 +19,22 @@ YEO8_FULLNAMES = ("Subcortical/Cerebellar", "Visual", "Somatomotor", "Dorsal Att
 
 SCHAEFER_SIZES = (100, 200, 400)
 
+# Atlases whose network table comes from Yeo-7 volume overlap (with Sub): display name, volume
+_OVERLAP_ATLASES = {
+    "aal116": ("AAL-116 / Yeo-7", "nilearn:aal_spm12"),
+    "harvardoxford110": ("Harvard-Oxford-110 / Yeo-7", "nilearn:harvard_oxford:thr25"),
+    "power264": ("Power-264 / Yeo-7", "spheres:5"),
+}
+
 
 def _read_table(key: str) -> list:
     path = os.path.join(_DATA, f"{key}.csv")
     if not os.path.exists(path):
         raise ValueError(f"the {key} table is not bundled in this install")
+    return _read_csv(path)
+
+
+def _read_csv(path) -> list:
     with open(path) as f:
         return list(csv.DictReader(line for line in f if not line.startswith("#")))
 
@@ -67,7 +78,7 @@ class Atlas:
     @classmethod
     def available(cls) -> tuple:
         """Names of the bundled atlases, for :meth:`load`."""
-        names = ("aal116",) + tuple(f"schaefer{n}" for n in SCHAEFER_SIZES)
+        names = tuple(_OVERLAP_ATLASES) + tuple(f"schaefer{n}" for n in SCHAEFER_SIZES)
         return tuple(n for n in names if os.path.exists(os.path.join(_DATA, f"{n}.csv")))
 
     @classmethod
@@ -77,6 +88,11 @@ class Atlas:
         ``"aal116"``: AAL-116 with a network table built from voxel overlap with the Yeo et al.
         (2011) 7-network atlas, plus a ``Sub`` network for subcortex and cerebellum; see
         ``scripts/build_aal116_yeo7.py`` and the header of ``data/aal116.csv``.
+
+        ``"harvardoxford110"``: Harvard-Oxford lateralized cortex (96) and 14 deep grey
+        structures, 25% max-probability maps; ``"power264"``: the Power et al. (2011) ROIs as
+        5 mm spheres. Both get Yeo-7 + ``Sub`` networks the same way as AAL; see
+        ``scripts/build_yeo7_overlap.py``.
 
         ``"schaefer100"``, ``"schaefer200"``, ``"schaefer400"``: Schaefer et al. (2018)
         cortical parcellations in their 7-network order, where each parcel names its own Yeo
@@ -89,31 +105,35 @@ class Atlas:
                              f"have {', '.join(cls.available())} with yeo7")
         rows = _read_table(key)
         if key.startswith("schaefer"):
-            names = YEO8_NAMES[1:]
-            return cls(
-                name=f"Schaefer-{len(rows)} / Yeo-7",
-                labels=tuple(r["label"] for r in rows),
-                networks=np.array([names.index(r["network"]) for r in rows]),
-                network_names=names,
-                network_colors=YEO7_COLORS,
-                network_fullnames=YEO8_FULLNAMES[1:],
-                coords=np.array([[float(r[k]) for k in "xyz"] for r in rows]),
-                codes=np.array([int(r["code"]) for r in rows]),
-                volume=f"nilearn:schaefer_2018:{len(rows)}:7",
-            )
-        frac_cols = [f"frac_{n}" for n in YEO8_NAMES[1:]]
-        return cls(
-            name="AAL-116 / Yeo-7",
-            labels=tuple(r["label"] for r in rows),
-            networks=np.array([int(r["yeo7"]) for r in rows]),
-            network_names=YEO8_NAMES,
-            network_colors=(SUB_COLOR,) + YEO7_COLORS,
-            network_fullnames=YEO8_FULLNAMES,
-            coords=np.array([[float(r[k]) for k in "xyz"] for r in rows]),
-            network_fractions=np.array([[float(r[c]) for c in frac_cols] for r in rows]),
-            codes=np.array([int(r["code"]) for r in rows]),
-            volume="nilearn:aal_spm12",
-        )
+            return cls._from_rows(rows, f"Schaefer-{len(rows)} / Yeo-7", f"nilearn:schaefer_2018:{len(rows)}:7")
+        return cls._from_rows(rows, *_OVERLAP_ATLASES[key])
+
+    @classmethod
+    def _from_rows(cls, rows, name, volume) -> "Atlas":
+        coords = np.array([[float(r[k]) for k in "xyz"] for r in rows]) if "x" in rows[0] else None
+        codes = np.array([int(r["code"]) for r in rows]) if "code" in rows[0] else None
+        labels = tuple(r["label"] for r in rows)
+        if "yeo7" in rows[0]:
+            frac_cols = [f"frac_{n}" for n in YEO8_NAMES[1:]]
+            fractions = (np.array([[float(r[c]) for c in frac_cols] for r in rows])
+                         if all(c in rows[0] for c in frac_cols) else None)
+            return cls(name=name, labels=labels, networks=np.array([int(r["yeo7"]) for r in rows]),
+                       network_names=YEO8_NAMES, network_colors=(SUB_COLOR,) + YEO7_COLORS,
+                       network_fullnames=YEO8_FULLNAMES, coords=coords, network_fractions=fractions,
+                       codes=codes, volume=volume)
+        if "network" not in rows[0]:
+            raise ValueError("the table needs a 'yeo7' or a 'network' column")
+        used = {r["network"] for r in rows}
+        unknown = used - set(YEO8_NAMES)
+        if unknown:
+            raise ValueError(f"unknown networks {sorted(unknown)}; use {', '.join(YEO8_NAMES)}")
+        if "Sub" in used:
+            names, colors, full = YEO8_NAMES, (SUB_COLOR,) + YEO7_COLORS, YEO8_FULLNAMES
+        else:
+            names, colors, full = YEO8_NAMES[1:], YEO7_COLORS, YEO8_FULLNAMES[1:]
+        return cls(name=name, labels=labels, networks=np.array([names.index(r["network"]) for r in rows]),
+                   network_names=names, network_colors=colors, network_fullnames=full,
+                   coords=coords, codes=codes, volume=volume)
 
     @classmethod
     def from_assignment(cls, assignment, network_names: Sequence[str],

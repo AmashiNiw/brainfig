@@ -298,3 +298,41 @@ def test_load_errors():
     with pytest.raises(ValueError):
         bf.Atlas.load("schaefer123")
     assert bf.Atlas.load("Schaefer-100").n_rois == 100
+
+
+@pytest.mark.parametrize("key,n,n_sub", [("harvardoxford110", 110, 14), ("power264", 264, 21)])
+def test_overlap_tables(key, n, n_sub):
+    a = bf.Atlas.load(key)
+    assert a.n_rois == n and a.network_names == bf.Atlas.load("aal116").network_names
+    assert int((a.networks == 0).sum()) == n_sub and a.network_fractions.shape == (n, 7)
+    assert len(set(a.codes.tolist())) == n and list(a.codes) == sorted(a.codes)
+    if key == "harvardoxford110":
+        # left/right pairs share a network; deep grey structures are Sub
+        nets = dict(zip(a.labels, [a.network_names[k] for k in a.networks]))
+        for lab, net in nets.items():
+            if lab.startswith("Left "):
+                assert nets["Right " + lab[5:]] == net
+        assert nets["Left Thalamus"] == "Sub" and nets["Right Hippocampus"] == "Sub"
+        assert "Cingulate Gyrus, anterior division" in " ".join(a.labels)
+    else:
+        assert a.volume == "spheres:5" and (a.coords[:, 0] < 0).sum() > 100
+
+
+def test_volumes():
+    pytest.importorskip("nibabel")
+    import nibabel as nib
+
+    from brainfig import volumes
+
+    img = volumes.spheres([[0, 0, 0], [6, 0, 0], [-40, 20, 10]], radius=5, codes=[3, 7, 9])
+    lab = np.asarray(img.dataobj)
+    counts = {c: int((lab == c).sum()) for c in (3, 7, 9)}
+    assert counts[9] == pytest.approx(4 / 3 * np.pi * 125, rel=0.1)   # a full 5 mm sphere
+    assert counts[3] < counts[9] and counts[7] < counts[9] and counts[3] + counts[7] < 2 * counts[9] - 100  # split overlap
+    i, j, k = np.rint(np.linalg.inv(img.affine) @ [-40, 20, 10, 1])[:3].astype(int)
+    assert lab[i, j, k] == 9
+    # Harvard-Oxford: deep grey structures (100 + value) override cortex; white matter is dropped
+    cort = np.zeros((4, 4, 4), np.int16); cort[0] = 5; cort[1] = 6
+    sub = np.zeros((4, 4, 4), np.int16); sub[1] = 4; sub[2] = 1
+    out = np.asarray(volumes.harvard_oxford(nib.Nifti1Image(cort, np.eye(4)), nib.Nifti1Image(sub, np.eye(4))).dataobj)
+    assert (out[0] == 5).all() and (out[1] == 104).all() and (out[2] == 0).all()

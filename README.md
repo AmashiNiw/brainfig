@@ -13,7 +13,7 @@ All pictures in this README come from seeded synthetic connectomes (`scripts/mak
 import brainfig as bf
 
 atlas = bf.Atlas.load("aal116")            # AAL-116 with Yeo-7 networks + Sub (subcortex/cerebellum)
-                                           # or "schaefer100", "schaefer200", "schaefer400"
+                                           # or "schaefer100/200/400", "harvardoxford110", "power264"
 
 bf.plot_matrix(W, atlas, cbar_label="|w_ij|")          # ROI x ROI, grouped by network
 bf.plot_network_matrix(W, atlas)                       # network x network, annotated
@@ -130,8 +130,12 @@ bfi.group(W_ctrl, W_pd, atlas, p=pvalues)          # mask by p or FDR
 | `"schaefer100"` | 100 | Yeo-7 | Schaefer et al. (2018), 7-network order |
 | `"schaefer200"` | 200 | Yeo-7 | Schaefer et al. (2018), 7-network order |
 | `"schaefer400"` | 400 | Yeo-7 | Schaefer et al. (2018), 7-network order |
+| `"harvardoxford110"` | 110 | Sub + Yeo-7 (8) | Harvard-Oxford cortex (96, lateralized) + 14 deep grey structures, 25% maps, by voxel overlap |
+| `"power264"` | 264 | Sub + Yeo-7 (8) | Power et al. (2011) ROIs as 5 mm spheres, by voxel overlap |
 
 All use the same network names (`VS`, `SM`, `dAtt`, `vAtt`, `LM`, `FP`, `DMN`) and colours, so merges, orders and palettes carry over between atlases. Schaefer parcels name their own network (`LH_Vis_1`), so their tables need no mapping; `scripts/build_schaefer.py` writes them from the parcellation's label list and volume, with each parcel's centre of mass (moved inside the parcel when it falls outside) as its coordinate. Rows follow the label codes, which is the ROI order of `NiftiLabelsMasker` time series. Brain views fetch the labels volume through nilearn on first use.
+
+Harvard-Oxford and Power get their networks the same way as AAL (below), with `scripts/build_yeo7_overlap.py`. Harvard-Oxford codes 1–96 are FSL's lateralized cortical labels and 100 + value the subcortical ones (thalamus, caudate, putamen, pallidum, hippocampus, amygdala, accumbens; they win where they overlap cortex), so `bf.brain.atlas_image(atlas)` is the volume to give `NiftiLabelsMasker`. Power ROIs have no volume of their own: brain views draw 5 mm spheres around the published coordinates, and small spheres that lie mostly outside the Yeo mask are placed by the AAL region they fall in (cerebellum, thalamus, striatum → `Sub`; e.g. a lingual-gyrus sphere → `VS`). The `assigned_by` column says which rule placed each sphere.
 
 Any other parcellation works through `Atlas.from_assignment` (above).
 
