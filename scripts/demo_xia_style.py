@@ -68,8 +68,10 @@ def main():
     bf.brain.plot_brain(unit(dsc.sum(1)), atlas, fig=right, threshold=0.5, vmin=0.5, vmax=1, cmap="winter_r",
                         cbar_label="Node importance", title="(b) Salient regions of SC", **kw)
     axes = bottom.subplots(1, 2)
-    bf.plot_circle_chord(dfc, atlas, ax=axes[0], top_pct=2, title="(c) Salient connections of FC")
-    bf.plot_circle_chord(dsc, atlas, ax=axes[1], top_pct=2, title="(d) Salient connections of SC")
+    bf.plot_circle_chord(dfc, atlas, ax=axes[0], top_pct=2, title="(c) Salient connections of FC",
+                         thumbnails=True, data_dir=a.nilearn_data)
+    bf.plot_circle_chord(dsc, atlas, ax=axes[1], top_pct=2, title="(d) Salient connections of SC",
+                         thumbnails=True, data_dir=a.nilearn_data)
     full = [f"{n} - {f.lower()}" for n, f in zip(atlas.network_names, atlas.network_fullnames)]
     bottom.text(0.5, 0.02, ";   ".join(full), ha="center", fontsize=9, style="italic")
     bf.savefig(fig, os.path.join(a.out, "xia_fig4_style"), formats=("png", "pdf"), dpi=200)

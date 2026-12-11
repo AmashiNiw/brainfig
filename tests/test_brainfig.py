@@ -190,3 +190,23 @@ def test_plot_brain_renders():
     fig.canvas.draw()
     with pytest.raises(ValueError):
         bf.brain.plot_brain([1.0], atlas, atlas_img=img)
+
+
+def test_exposed_faces_single_voxel():
+    pytest.importorskip("nilearn")
+    mask = np.zeros((3, 3, 3), bool)
+    mask[1, 1, 1] = True
+    quads, normals = bf.brain._exposed_faces(mask, np.diag([2.0, 2.0, 2.0, 1.0]))
+    assert quads.shape == (6, 4, 3) and normals.shape == (6, 3)
+    assert np.allclose(np.abs(normals).sum(0), [2, 2, 2])          # one face per side
+    assert np.allclose(quads.reshape(-1, 3).min(0), 1) and np.allclose(quads.reshape(-1, 3).max(0), 3)
+
+
+def test_circle_chord_thumbnails():
+    img, atlas = _synthetic_volume()
+    fig, ax = plt.subplots(figsize=(5, 5))
+    bf.plot_circle_chord(np.array([[0, 1.0], [1.0, 0]]), atlas, ax=ax, top_pct=100, thumbnails=True,
+                         atlas_img=img)
+    # one thumbnail per network: inset axes of the chord, or figure axes on older matplotlib
+    assert len(getattr(ax, "child_axes", [])) + len(fig.axes) - 1 == 2
+    fig.canvas.draw()

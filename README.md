@@ -2,6 +2,13 @@
 
 Atlas-aware figures for brain connectivity and cross-modal coupling (SC↔FC, group differences), so the network ordering, boundaries, labels and colours come from the atlas instead of being re-coded in every notebook.
 
+<p align="center">
+  <img src="docs/images/circle_chord.png" width="44%" alt="Full-circle chord with network thumbnails">
+  <img src="docs/images/brain_surface.png" width="50%" alt="ROI values on the cortical surface">
+</p>
+
+All pictures in this README come from seeded synthetic connectomes (`scripts/make_readme_figures.py`), not from patient data.
+
 ```python
 import brainfig as bf
 
@@ -21,6 +28,14 @@ with bf.paper("lncs"):                                 # MICCAI-sized fonts, Typ
     bf.savefig(fig, "figures/fig2_coupling")           # writes .pdf and .png
 ```
 
+![plot_matrix and plot_network_matrix](docs/images/matrix.png)
+
+<p align="center"><img src="docs/images/chord_split.png" width="45%" alt="Split chord, rows on the right and columns on the left"></p>
+
+`plot_group_difference` puts both groups on one colour scale and the difference on a symmetric one; `mask=` keeps only significant entries (here an injected DMN effect):
+
+![Group difference with permutation-test mask](docs/images/group_difference.png)
+
 Your own parcellation or network assignment:
 
 ```python
@@ -37,7 +52,10 @@ xia = (bf.Atlas.load("aal116")
          .merge_networks({"Att": ["dAtt", "vAtt"]}, fullnames={"Att": "Attention"})
          .reorder_networks(["Sub", "VS", "SM", "Att", "LM", "FP", "DMN"]))
 bf.plot_circle_chord(edge_importance, xia, top_pct=2, legend=True)   # full-circle chord, one connectome
+bf.plot_circle_chord(edge_importance, xia, node_values=node_importance, thumbnails=True)  # + brain per network
 ```
+
+ROI boxes on the inner ring are filled for ROIs with a drawn connection, or shaded by `node_values`. With `thumbnails=True` (needs the brain extra below) each network gets a small brain beside its arc: cortical networks on the surface, in the lateral or medial view that shows more of the network; subcortex and cerebellum as voxel surfaces inside a faint brain outline. `thumbnail_views={"DMN": "medial_left"}` overrides the view.
 
 ## ROI values on the brain
 
@@ -50,6 +68,8 @@ bf.brain.plot_brain_glass(node_importance, atlas)                        # glass
 bf.brain.plot_brain_nodes(node_importance, atlas, threshold=0.5)         # markers at ROI centroids, no volume needed
 img = bf.brain.paint(node_importance, atlas)                             # NIfTI with each ROI set to its value
 ```
+
+![Glass brain: includes subcortex and cerebellum](docs/images/brain_glass.png)
 
 Each surface vertex takes the most frequent ROI sampled between the white and pial surfaces, so region borders stay sharp. Subcortical and cerebellar ROIs do not reach the cortical surface; use the glass-brain or node view for them. `plot_brain` accepts a matplotlib `SubFigure` as `fig=`, so brain views and chords can share one figure (see `scripts/demo_xia_style.py`).
 
@@ -70,7 +90,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[test]"
 .venv/bin/python -m pytest
 ```
 
-`scripts/reproduce_brain_fc_sc.py` rebuilds the GM-SSFuse interaction figures from saved coupling matrices and checks the network-level values against the original notebook code. `scripts/demo_xia_style.py` lays out Figs 4 and 9 of Xia et al. (2025) from PPMI connectomes.
+`scripts/reproduce_brain_fc_sc.py` rebuilds the GM-SSFuse interaction figures from saved coupling matrices and checks the network-level values against the original notebook code. `scripts/demo_xia_style.py` lays out Figs 4 and 9 of Xia et al. (2025) from PPMI connectomes. `scripts/make_readme_figures.py --out docs/images` regenerates the pictures above.
 
 ## License
 

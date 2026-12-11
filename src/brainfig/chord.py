@@ -171,14 +171,18 @@ def plot_circle_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 2.0,
                       ribbon_width: Tuple[float, float] = (0.4, 3.5), start_deg: float = 90.0,
                       clockwise: bool = True, pad_deg: float = 2.5, roi_boxes: bool = True,
                       network_labels: bool = True, legend: bool = False, title: Optional[str] = None,
-                      fontsize: Optional[float] = None):
+                      fontsize: Optional[float] = None, thumbnails: bool = False, thumbnail_size: float = 0.46,
+                      thumbnail_views: Optional[dict] = None, atlas_img=None, data_dir: Optional[str] = None):
     """Full-circle chord diagram of the strongest connections within one connectome.
 
     Networks sit around the circle in atlas order (clockwise from the top by default), with
     one box per ROI on the inner ring. ``W`` is treated as undirected when it is symmetric
     (or ``symmetric=True``), so each connection is drawn once. Ribbon width and opacity
     follow the weight. ROI boxes are filled when the ROI has a drawn connection, or, with
-    ``node_values`` (e.g. node importance), shaded by value. Returns the number of ribbons.
+    ``node_values`` (e.g. node importance), shaded by value. With ``thumbnails`` a small brain
+    showing each network's ROIs sits beside its arc (needs nilearn and the atlas volume, see
+    :mod:`brainfig.brain`); ``thumbnail_views`` maps network names to a view such as
+    ``"medial_left"``. Returns the number of ribbons.
     """
     from matplotlib.colors import to_rgba
 
@@ -200,8 +204,9 @@ def plot_circle_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 2.0,
         _, ax = plt.subplots(figsize=(5.2, 5.2))
     ax.set_aspect("equal")
     ax.axis("off")
-    ax.set_xlim(-1.2, 1.2)
-    ax.set_ylim(-1.2, 1.2)
+    lim = 1.2 + (thumbnail_size + 0.1 if thumbnails else 0)
+    ax.set_xlim(-lim, lim)
+    ax.set_ylim(-lim, lim)
 
     theta, spans = _ring(atlas, start_deg, clockwise, pad_deg)
     r_rib, r_box0, r_box1, r_arc0, r_arc1 = 0.84, 0.86, 0.93, 0.955, 1.10
@@ -258,6 +263,25 @@ def plot_circle_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 2.0,
             ax.text((r_arc0 + r_arc1) / 2 * np.cos(np.radians(tc)), (r_arc0 + r_arc1) / 2 * np.sin(np.radians(tc)),
                     atlas.network_names[k], ha="center", va="center", rotation=rot, rotation_mode="anchor",
                     fontsize=fontsize, color="white" if _luminance(color) < 0.55 else "#222222", zorder=5)
+
+    if thumbnails:
+        from .brain import plot_network_thumbnail
+        r_th = 1.1 + 0.06 + thumbnail_size / 2
+        for k, t0, t1 in spans:
+            tc = np.radians((t0 + t1) / 2)
+            cx, cy = r_th * np.cos(tc), r_th * np.sin(tc)
+            bounds = [cx - thumbnail_size / 2, cy - thumbnail_size / 2, thumbnail_size, thumbnail_size]
+            try:  # matplotlib >= 3.6
+                tax = ax.inset_axes(bounds, transform=ax.transData, projection="3d")
+            except (TypeError, ValueError):
+                ax.apply_aspect()
+                owner = ax.figure
+                to_fig = (owner.transSubfigure if hasattr(owner, "transSubfigure") else owner.transFigure).inverted()
+                (x0, y0), (x1, y1) = to_fig.transform(ax.transData.transform(
+                    [[bounds[0], bounds[1]], [bounds[0] + bounds[2], bounds[1] + bounds[3]]]))
+                tax = owner.add_axes([x0, y0, x1 - x0, y1 - y0], projection="3d")
+            view = (thumbnail_views or {}).get(atlas.network_names[k])
+            plot_network_thumbnail(tax, atlas, k, view=view, atlas_img=atlas_img, data_dir=data_dir)
 
     if legend:
         full = atlas.network_fullnames or atlas.network_names

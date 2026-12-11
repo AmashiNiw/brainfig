@@ -274,3 +274,111 @@ def plot_brain_nodes(values, atlas: Atlas, cmap="YlOrRd", threshold: Optional[fl
     return plotting.plot_markers(v[keep], np.asarray(atlas.coords)[keep], node_cmap=cmap, node_size=node_size,
                                  display_mode=display_mode, colorbar=colorbar, title=title, axes=axes,
                                  figure=figure)
+
+
+def _exposed_faces(mask: np.ndarray, affine: np.ndarray, stride: int = 1):
+    """Quads (n, 4, 3) in world coordinates on the outer faces of a voxel mask, and their
+    outward normals. ``stride`` > 1 first max-pools the mask to coarser voxels."""
+    if stride > 1:
+        s = stride
+        shp = [int(np.ceil(d / s)) * s for d in mask.shape]
+        pad = np.zeros(shp, bool)
+        pad[:mask.shape[0], :mask.shape[1], :mask.shape[2]] = mask
+        mask = pad.reshape(shp[0] // s, s, shp[1] // s, s, shp[2] // s, s).any(axis=(1, 3, 5))
+        affine = affine.copy()
+        affine[:3, :3] = affine[:3, :3] * s
+        affine[:3, 3] = affine[:3, 3] + affine[:3, :3] @ np.full(3, (1 - 1 / s) / 2)
+    padded = np.pad(mask, 1)
+    quads, normals = [], []
+    for axis in range(3):
+        others = [a for a in range(3) if a != axis]
+        for sign in (-1, 1):
+            nb = np.roll(padded, -sign, axis=axis)[1:-1, 1:-1, 1:-1]
+            idx = np.argwhere(mask & ~nb).astype(float)
+            if not len(idx):
+                continue
+            c = idx.copy()
+            c[:, axis] += 0.5 * sign
+            corners = []
+            for du, dv in ((-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)):
+                q = c.copy()
+                q[:, others[0]] += du
+                q[:, others[1]] += dv
+                corners.append(q)
+            vox = np.stack(corners, 1)
+            quads.append(vox @ affine[:3, :3].T + affine[:3, 3])
+            n = np.zeros(3)
+            n[axis] = sign
+            n = affine[:3, :3] @ n
+            normals.append(np.repeat((n / np.linalg.norm(n))[None], len(idx), 0))
+    if not quads:
+        return np.zeros((0, 4, 3)), np.zeros((0, 3))
+    return np.concatenate(quads), np.concatenate(normals)
+
+
+def _is_cortical(atlas: Atlas, network: int, atlas_img, data_dir, mesh) -> bool:
+    members = set(atlas.members(network).tolist())
+    on_surface = set()
+    for hemi in ("left", "right"):
+        on_surface |= set(np.unique(vertex_rois(atlas, hemi, atlas_img, data_dir, mesh)).tolist())
+    return len(members & on_surface) >= 0.5 * len(members)
+
+
+def plot_network_thumbnail(ax, atlas: Atlas, network: int, view: Optional[str] = None, atlas_img=None,
+                           data_dir: Optional[str] = None, mesh: str = "fsaverage5", color=None):
+    """Small 3D view of one network's ROIs in the network colour, on a 3D axes ``ax``.
+
+    Cortical networks are painted on the left-hemisphere surface; ``view`` defaults to the
+    lateral or medial view, whichever shows more of the network. Networks that barely reach
+    the cortex (subcortex, cerebellum) are drawn as voxel surfaces inside a faint brain outline.
+    """
+    from matplotlib.colors import ListedColormap, to_rgb
+    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+
+    color = color or atlas.network_colors[network]
+    if _is_cortical(atlas, network, atlas_img, data_dir, mesh):
+        coords, faces, _, _, sulc = _mesh("left", "pial", mesh)
+        roi = vertex_rois(atlas, "left", atlas_img, data_dir, mesh)
+        member = np.isin(roi, atlas.members(network))
+        if view is None:
+            mid = np.median(coords[:, 0])
+            lateral = np.count_nonzero(member & (coords[:, 0] < mid))
+            view = "lateral_left" if lateral >= np.count_nonzero(member) - lateral else "medial_left"
+        hemi, elev, azim = VIEWS[view]
+        if hemi != "left":
+            coords, faces, _, _, sulc = _mesh(hemi, "pial", mesh)
+            member = np.isin(vertex_rois(atlas, hemi, atlas_img, data_dir, mesh), atlas.members(network))
+        face_vals = np.where(member[faces].all(1), 1.0, np.nan)
+        _render(ax, coords, faces, sulc, face_vals, ListedColormap([color]), Normalize(0, 1), elev, azim, 1.0)
+        return ax
+
+    img = atlas_image(atlas, atlas_img, data_dir)
+    lab = np.asarray(img.dataobj).astype(np.int64)
+    codes = _codes(atlas)
+    brain_q, brain_n = _exposed_faces(lab > 0, img.affine, stride=3)
+    roi_q, roi_n = _exposed_faces(np.isin(lab, codes[atlas.members(network)]), img.affine, stride=2)
+    _, elev, azim = VIEWS[view or "lateral_left"]
+    e, a = np.radians(elev), np.radians(azim)
+    light = np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])
+    shade_b = 0.6 + 0.4 * np.clip(brain_n @ light, 0, 1)
+    shade_r = 0.45 + 0.55 * np.clip(roi_n @ light, 0, 1)
+    rgb = np.array(to_rgb(color))
+    colors = np.r_[np.c_[np.outer(shade_b, [0.62, 0.62, 0.62]), np.full(len(brain_q), 0.16)],
+                   np.c_[np.outer(shade_r, rgb), np.ones(len(roi_q))]]
+    # one collection so faces are depth-sorted together
+    ax.add_collection3d(Poly3DCollection(np.concatenate([brain_q, roi_q]), facecolors=colors,
+                                         edgecolors="none", linewidths=0))
+    pts = brain_q.reshape(-1, 3)
+    lo, hi = pts.min(0), pts.max(0)
+    ax.set_xlim(lo[0], hi[0]); ax.set_ylim(lo[1], hi[1]); ax.set_zlim(lo[2], hi[2])
+    try:
+        ax.set_box_aspect(hi - lo, zoom=1.2)
+    except TypeError:
+        ax.set_box_aspect(hi - lo)
+    ax.view_init(elev=elev, azim=azim)
+    try:
+        ax.set_proj_type("ortho")
+    except Exception:
+        pass
+    ax.set_axis_off()
+    return ax
