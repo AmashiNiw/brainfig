@@ -109,6 +109,23 @@ class Atlas:
         return cls._from_rows(rows, *_OVERLAP_ATLASES[key])
 
     @classmethod
+    def from_table(cls, path, volume=None, name: Optional[str] = None) -> "Atlas":
+        """Load a network table you built, e.g. with ``scripts/build_yeo7_overlap.py volume``.
+
+        The table has the columns of the bundled ones: ``label``, ``code``, ``x``, ``y``, ``z``
+        and either ``yeo7`` (0 = Sub, 1-7 = VS ... DMN, plus optional ``frac_*``) or
+        ``network`` (a short name such as ``DMN``). ``volume`` is the labels NIfTI the codes
+        refer to, used by the brain views. Use this for atlases whose terms keep them out of
+        brainfig, such as Brainnetome or HCP-MMP.
+        """
+        rows = _read_csv(path)
+        if not rows:
+            raise ValueError(f"{path}: no rows")
+        if name is None:
+            name = f"{os.path.splitext(os.path.basename(str(path)))[0]} / Yeo-7"
+        return cls._from_rows(rows, name, None if volume is None else str(volume))
+
+    @classmethod
     def _from_rows(cls, rows, name, volume) -> "Atlas":
         coords = np.array([[float(r[k]) for k in "xyz"] for r in rows]) if "x" in rows[0] else None
         codes = np.array([int(r["code"]) for r in rows]) if "code" in rows[0] else None

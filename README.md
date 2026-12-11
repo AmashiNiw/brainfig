@@ -139,6 +139,24 @@ Harvard-Oxford and Power get their networks the same way as AAL (below), with `s
 
 Any other parcellation works through `Atlas.from_assignment` (above).
 
+### Atlases you build yourself: Brainnetome, HCP-MMP
+
+Some atlases come with terms that keep them out of an MIT package, so brainfig ships the method instead of the table. Download the atlas yourself, under its own terms, and build the same kind of table from its labels volume and a list of `code name` lines (a FreeSurfer-style LUT, CSV or TSV):
+
+```bash
+python scripts/build_yeo7_overlap.py volume --volume BN_Atlas_246_1mm.nii.gz --labels BN_Atlas_246_LUT.txt \
+    --name Brainnetome-246 --yeo $FREESURFER_HOME/average/Yeo_JNeurophysiol11_MNI152 --out brainnetome246.csv
+```
+
+```python
+atlas = bf.Atlas.from_table("brainnetome246.csv", volume="BN_Atlas_246_1mm.nii.gz")
+```
+
+- **Brainnetome 246** (Fan et al., 2016): `BN_Atlas_246_1mm.nii.gz` and `BN_Atlas_246_LUT.txt` from [atlas.brainnetome.org](https://atlas.brainnetome.org/download.html), after registering; non-commercial use, attribution and share-alike.
+- **HCP-MMP 360** (Glasser et al., 2016) is a surface parcellation. Its MNI volume ([Horn, figshare](https://figshare.com/articles/dataset/HCP-MMP1_0_projected_on_MNI2009a_GM_volumetric_in_NIfTI_format/3501911)) is an approximation its author asks to be used with care. If a volume gives both hemispheres the same code, add `--split-hemispheres --out-volume hcpmmp_split.nii.gz`, which splits every label at x = 0 into `L_`/`R_` regions, and pass that volume to `from_table`.
+
+Left/right pairs are found from the names (`L_x`/`R_x`, `x_L`/`x_R`, `Left x`/`Right x`, `lh.x`/`rh.x`) and share a network. The build reproduces the bundled AAL and Harvard-Oxford tables exactly from their volumes. Splitting the unsplit Harvard-Oxford map at x = 0 gives FSL's lateralized networks for all 96 regions. Neither Brainnetome nor HCP-MMP was built here, so check the coverage summary the script prints.
+
 ### The AAL-116 network table
 
 `src/brainfig/data/aal116.csv` is built by `scripts/build_aal116_yeo7.py` from voxel overlap between the AAL-116 SPM12 volume (as fetched by `nilearn.datasets.fetch_atlas_aal`) and the Yeo et al. (2011) 7-network MNI152 volume (liberal mask, shipped with FreeSurfer):

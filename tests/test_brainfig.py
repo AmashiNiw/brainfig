@@ -1,6 +1,9 @@
 import matplotlib
 
 matplotlib.use("Agg")
+import os  # noqa: E402
+import sys  # noqa: E402
+
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pytest  # noqa: E402
@@ -336,3 +339,39 @@ def test_volumes():
     sub = np.zeros((4, 4, 4), np.int16); sub[1] = 4; sub[2] = 1
     out = np.asarray(volumes.harvard_oxford(nib.Nifti1Image(cort, np.eye(4)), nib.Nifti1Image(sub, np.eye(4))).dataobj)
     assert (out[0] == 5).all() and (out[1] == 104).all() and (out[2] == 0).all()
+
+
+def test_from_table(tmp_path):
+    for key in bf.Atlas.available():  # the bundled tables load the same through from_table
+        a, b = bf.Atlas.load(key), bf.Atlas.from_table(os.path.join(os.path.dirname(bf.__file__), "data", f"{key}.csv"))
+        assert a.labels == b.labels and (a.networks == b.networks).all() and a.network_names == b.network_names
+    t = tmp_path / "mine.csv"
+    t.write_text("# my atlas\nlabel,code,x,y,z,network\nA_L,1,-30,0,0,DMN\nA_R,2,30,0,0,DMN\nB,3,0,0,-20,Sub\n")
+    a = bf.Atlas.from_table(t, volume="mine.nii.gz", name="Mine")
+    assert a.name == "Mine" and a.volume == "mine.nii.gz" and a.network_names[0] == "Sub"
+    assert [a.network_names[k] for k in a.networks] == ["DMN", "DMN", "Sub"]
+    t.write_text("label,code,network\nA,1,Salience\n")
+    with pytest.raises(ValueError):
+        bf.Atlas.from_table(t)
+
+
+def test_build_any_volume(tmp_path):
+    nib = pytest.importorskip("nibabel")
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+    import build_yeo7_overlap as b
+
+    lut = tmp_path / "lut.txt"
+    lut.write_text('#No. Label R G B A\n0 Unknown 0 0 0 0\n1 A8m_L 255 0 0 0\n2 A8m_R 0 255 0 0\n'
+                   '3\tLeft Frontal Pole\n4,"Cingulate Gyrus, anterior division"\n5 Inferior Frontal Gyrus, pars triangularis\n')
+    assert b.read_labels(lut) == {1: "A8m_L", 2: "A8m_R", 3: "Left Frontal Pole",
+                                  4: "Cingulate Gyrus, anterior division", 5: "Inferior Frontal Gyrus, pars triangularis"}
+    names = ["L_V1_ROI", "R_V1_ROI", "A8m_L", "A8m_R", "lh.bankssts", "rh.bankssts", "Vermis_6", "Right Pole"]
+    assert b.generic_pairs(names) == [(0, 1), (2, 3), (4, 5)]
+    # one code spanning both hemispheres -> L_/R_ codes c and c + 10
+    lab = np.zeros((10, 4, 4), np.int16)
+    lab[2:8] = 7
+    img = nib.Nifti1Image(lab, np.array([[1.0, 0, 0, -5], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]))
+    split, new = b.split_hemispheres(img, {7: "Insula"})
+    out = np.asarray(split.dataobj)
+    assert new == {7: "L_Insula", 17: "R_Insula"}
+    assert (out[2:5] == 7).all() and (out[5:8] == 17).all() and (out[:2] == 0).all()

@@ -1,4 +1,4 @@
-"""Build Yeo-7 network tables for Harvard-Oxford and Power-264 from volume overlap.
+"""Build Yeo-7 network tables from volume overlap: Harvard-Oxford, Power-264, or any labels volume.
 
 Same method as scripts/build_aal116_yeo7.py: every 1 mm voxel of the Yeo et al. (2011)
 7-network MNI152 volume (liberal mask) is looked up in the atlas labels volume. Each ROI
@@ -8,6 +8,8 @@ gets the Yeo network holding most of its voxels inside the Yeo cortical mask, or
   python scripts/build_yeo7_overlap.py harvardoxford --nilearn-data ~/nilearn_data \
       --yeo $FREESURFER_HOME/average/Yeo_JNeurophysiol11_MNI152 --out src/brainfig/data/harvardoxford110.csv
   python scripts/build_yeo7_overlap.py power --nilearn-data ... --yeo ... --out src/brainfig/data/power264.csv
+  python scripts/build_yeo7_overlap.py volume --volume BN_Atlas_246_1mm.nii.gz --labels BN_Atlas_246_LUT.txt \
+      --name "Brainnetome-246" --yeo ... --out brainnetome246.csv
 
 harvardoxford: lateralized cortex (96) + 14 deep grey structures, the labels volume of
 brainfig.volumes.harvard_oxford at the 25% threshold. Left/right pairs are pooled so both
@@ -21,11 +23,23 @@ mostly outside the Yeo mask while a putamen sphere sits 4 mm from it), so a sphe
 coverage below the cut-off is placed by anatomy instead: it is Sub when the AAL-116 region
 holding most of its voxels (or nearest to its centre) is Sub in data/aal116.csv; otherwise
 it takes the Yeo network of its in-mask voxels, or of the Yeo voxel nearest its centre.
+
+volume: any MNI labels volume, with --labels a text file of "code name" lines (CSV, TSV, or
+space separated with optional trailing colour columns as in a FreeSurfer LUT; other lines
+are skipped). Every code in the
+volume must have a name. Left/right pairs are found from the names (L_x/R_x, x_L/x_R,
+Left x/Right x, lh.x/rh.x) and pooled. --split-hemispheres splits labels that span both
+hemispheres at x = 0 (codes c and c + offset, names L_/R_) and writes the split volume to
+--out-volume. Load the result with brainfig.Atlas.from_table(out, volume=...). This is how
+to use atlases whose terms do not allow bundling them, such as Brainnetome or HCP-MMP;
+the table is yours, under the atlas's own terms.
 """
 from __future__ import annotations
 
 import argparse
+import csv
 import os
+import re
 import sys
 
 import nibabel as nib
@@ -118,6 +132,96 @@ def place_by_anatomy(img, codes, xyz, raw, yeo_img, low, data_dir):
     return out
 
 
+HEMI_PATTERNS = [  # (regex, group holding the hemisphere letter or word)
+    (re.compile(r"^(L|R)_(.+)$"), 1), (re.compile(r"^(.+)_(L|R)$"), 2), (re.compile(r"^(LH|RH)_(.+)$"), 1),
+    (re.compile(r"^(Left|Right)[ _](.+)$"), 1), (re.compile(r"^(lh|rh)[._](.+)$"), 1),
+    (re.compile(r"^(.+)[._-](lh|rh)$"), 2),
+]
+
+
+def hemisphere(name):
+    """('L' | 'R', name without the hemisphere) or (None, name)."""
+    for rx, g in HEMI_PATTERNS:
+        m = rx.match(name)
+        if m:
+            side = m.group(g)[0].upper()
+            return side, (rx.pattern, m.group(3 - g))
+    return None, name
+
+
+def generic_pairs(labels):
+    left, right = {}, {}
+    for i, n in enumerate(labels):
+        side, key = hemisphere(n)
+        if side:
+            (left if side == "L" else right)[key] = i
+    return [(left[k], right[k]) for k in left if k in right]
+
+
+def read_labels(path):
+    names = {}
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            parts = []
+            if "," in line or "\t" in line:  # CSV / TSV: code, name, ...
+                parts = [p.strip() for p in next(csv.reader([line], delimiter="\t" if "\t" in line else ","))]
+                name = parts[1] if len(parts) > 1 else ""
+            if not (parts and parts[0].isdigit()):  # "code name [R G B A]", name may contain spaces or commas
+                parts = line.split()
+                rest = parts[1:]
+                while rest and re.fullmatch(r"-?[0-9.]+", rest[-1]):
+                    rest = rest[:-1]
+                name = " ".join(rest)
+            if parts and parts[0].isdigit() and int(parts[0]) > 0 and name:
+                names[int(parts[0])] = name
+    if not names:
+        raise SystemExit(f"{path}: no 'code name' lines")
+    return names
+
+
+def split_hemispheres(img, names):
+    """Split each label at x = 0: left keeps code c, right gets c + offset."""
+    lab = np.asarray(img.dataobj).astype(np.int64)
+    offset = 10 ** len(str(max(names)))
+    ijk = np.argwhere(lab > 0)
+    x = nib.affines.apply_affine(img.affine, ijk)[:, 0]
+    out = lab.copy()
+    right = ijk[x >= 0]
+    out[tuple(right.T)] += offset
+    new = {}
+    present = set(np.unique(out).tolist())
+    for c, n in names.items():
+        for code, prefix in ((c, "L_"), (c + offset, "R_")):
+            if code in present:
+                new[code] = prefix + n
+    return nib.Nifti1Image(out.astype(np.int32), img.affine), new
+
+
+def any_volume(path, labels_path, name, split=False, out_volume=None):
+    img = nib.load(path)
+    names = read_labels(labels_path)
+    if split:
+        if not out_volume:
+            raise SystemExit("--split-hemispheres needs --out-volume")
+        img, names = split_hemispheres(img, names)
+        nib.save(img, out_volume)
+        print(f"wrote {out_volume}")
+    present = set(np.unique(np.asarray(img.dataobj)).astype(int).tolist()) - {0}
+    unnamed = sorted(present - set(names))
+    if unnamed:
+        raise SystemExit(f"volume codes without a name in {labels_path}: {unnamed[:20]}")
+    empty = sorted(set(names) - present)
+    if empty:
+        print(f"skipping {len(empty)} named codes with no voxels: {empty[:20]}")
+    codes = sorted(present)
+    labels = [names[c] for c in codes]
+    header = (f"# {name}: labels volume {os.path.basename(out_volume or path)}, names from {os.path.basename(labels_path)}.\n"
+              "# Built by the user with scripts/build_yeo7_overlap.py volume; the parcellation's own licence\n"
+              "# and citation apply. x,y,z: MNI centroid (mm) of the region in that volume.\n")
+    return img, codes, labels, None, generic_pairs(labels), header
+
+
 def _pairs(labels, left, right):
     index = {n: i for i, n in enumerate(labels)}
     return [(i, index[right + n[len(left):]]) for i, n in enumerate(labels)
@@ -126,7 +230,12 @@ def _pairs(labels, left, right):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("atlas", choices=["harvardoxford", "power"])
+    p.add_argument("atlas", choices=["harvardoxford", "power", "volume"])
+    p.add_argument("--volume", help="labels volume in MNI space (volume)")
+    p.add_argument("--labels", help='text file of "code name" lines (volume)')
+    p.add_argument("--name", default="Custom atlas", help="atlas name for the table header (volume)")
+    p.add_argument("--split-hemispheres", action="store_true", help="split labels at x = 0 (volume)")
+    p.add_argument("--out-volume", help="where to write the split volume (volume)")
     p.add_argument("--yeo", required=True, help="Yeo_JNeurophysiol11_MNI152 directory")
     p.add_argument("--nilearn-data", help="nilearn data directory holding Harvard-Oxford and AAL")
     p.add_argument("--min-coverage", type=float, default=0.3)
@@ -135,8 +244,14 @@ def main():
 
     if a.atlas == "harvardoxford":
         img, codes, labels, xyz, pairs, header = harvard_oxford(a.nilearn_data)
-    else:
+    elif a.atlas == "power":
         img, codes, labels, xyz, pairs, header = power()
+    else:
+        if not (a.volume and a.labels):
+            raise SystemExit("volume needs --volume and --labels")
+        img, codes, labels, xyz, pairs, header = any_volume(a.volume, a.labels, a.name,
+                                                            a.split_hemispheres, a.out_volume)
+        print(f"left/right pairs found from the names: {len(pairs)} of {len(codes)} regions")
     yeo_img = nib.load(os.path.join(a.yeo, "Yeo2011_7Networks_MNI152_FreeSurferConformed1mm_LiberalMask.nii.gz"))
     raw = overlap_counts(img, codes, yeo_img)
     cov_raw = raw[:, 1:].sum(1) / np.maximum(raw.sum(1), 1)
