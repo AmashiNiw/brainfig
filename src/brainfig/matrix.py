@@ -46,15 +46,88 @@ def network_strength(W, atlas: Atlas, axis: int = 1, reduce: str = "sum") -> np.
 
 
 def _network_ticks(ax, atlas: Atlas, which: str = "both", fontsize=None, rotation: float = 45):
-    centres = [(s + e - 1) / 2 for _, s, e in atlas.blocks]
+    from matplotlib.ticker import FuncFormatter
+
+    centres = np.array([(s + e - 1) / 2 for _, s, e in atlas.blocks], float)
     names = [atlas.network_names[k] for k, _, _ in atlas.blocks]
+    # Small networks (e.g. 2 ROIs) put labels on top of each other. The locator moves them
+    # apart just enough, using the axes size at draw time (after colorbars and layout).
     if which in ("both", "x"):
-        ax.set_xticks(centres)
-        ax.set_xticklabels(names, rotation=rotation, ha="right" if rotation else "center", fontsize=fontsize)
+        ax.xaxis.set_major_locator(_SpreadLocator(centres, atlas.n_rois, fontsize, rotation))
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda x, i, n=names: n[i] if i is not None and i < len(n) else ""))
+        for t in ax.get_xticklabels():
+            t.set_rotation(rotation)
+            t.set_ha("right" if rotation else "center")
+        ax.tick_params(axis="x", labelrotation=rotation, **({"labelsize": fontsize} if fontsize else {}))
+        if rotation:
+            plt.setp(ax.get_xticklabels(), ha="right", rotation_mode="anchor")
+            ax.tick_params(axis="x", pad=2)
     if which in ("both", "y"):
-        ax.set_yticks(centres)
-        ax.set_yticklabels(names, fontsize=fontsize)
+        ax.yaxis.set_major_locator(_SpreadLocator(centres, atlas.n_rois, fontsize, 0))
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda x, i, n=names: n[i] if i is not None and i < len(n) else ""))
+        if fontsize:
+            ax.tick_params(axis="y", labelsize=fontsize)
     ax.tick_params(length=0)
+
+
+def _label_gap(ax, n: int, fontsize=None) -> float:
+    """Data units taken by one line of tick text on a square n x n matrix in ``ax``."""
+    from matplotlib.font_manager import FontProperties
+
+    size = FontProperties(size=fontsize if fontsize is not None else plt.rcParams["ytick.labelsize"]).get_size_in_points()
+    bb = ax.get_window_extent()
+    side = min(bb.width, bb.height) * 72.0 / ax.figure.dpi  # aspect="equal": the shorter side
+    return 1.15 * size * n / max(side, 1e-6)
+
+
+class _SpreadLocator:
+    """Tick locator placing network labels at their block centres, spread apart at draw
+    time so that neighbouring labels never overlap."""
+
+    def __new__(cls, *args, **kwargs):
+        from matplotlib.ticker import Locator
+
+        class _Impl(Locator):
+            def __init__(self, centres, n, fontsize, rotation):
+                self.centres, self.n, self.fontsize, self.rotation = centres, n, fontsize, rotation
+
+            def __call__(self):
+                gap = _label_gap(self.axis.axes, self.n, self.fontsize)
+                if self.rotation:  # parallel labels at angle a need 1/sin(a) more room
+                    gap /= np.sin(np.radians(self.rotation))
+                return _spread(self.centres, gap, -0.5, self.n - 0.5)
+
+            def tick_values(self, vmin, vmax):
+                return self()
+
+        return _Impl(*args, **kwargs)
+
+
+def _spread(pos: np.ndarray, gap: float, lo: float, hi: float) -> np.ndarray:
+    """Positions at least ``gap`` apart and as close as possible to ``pos`` (sorted input).
+
+    Left to right, each label starts as its own group; a group that would overlap the one
+    before is merged with it, and every group is centred on its members' original positions
+    (and kept inside ``[lo, hi]``).
+    """
+    pos = np.asarray(pos, float)
+    if len(pos) < 2 or gap * (len(pos) - 1) > hi - lo:
+        return pos
+    groups = []  # [start, count, sum of original positions]
+
+    def place(total, count):
+        width = gap * (count - 1)
+        return min(max(total / count - width / 2, lo), hi - width)
+
+    for p in pos:
+        groups.append([place(p, 1), 1, p])
+        while len(groups) > 1:
+            prev, cur = groups[-2], groups[-1]
+            if prev[0] + gap * prev[1] <= cur[0] + 1e-9:
+                break
+            count, total = prev[1] + cur[1], prev[2] + cur[2]
+            groups[-2:] = [[place(total, count), count, total]]
+    return np.concatenate([g[0] + gap * np.arange(g[1]) for g in groups])
 
 
 def _color_strips(ax, atlas: Atlas, width: float = 0.025):
@@ -94,14 +167,15 @@ def plot_matrix(W, atlas: Atlas, ax=None, cmap: str = "viridis", vmin=None, vmax
         for _, _, e in atlas.blocks[:-1]:
             ax.axhline(e - 0.5, color=lc, linewidth=0.6, alpha=0.7)
             ax.axvline(e - 0.5, color=lc, linewidth=0.6, alpha=0.7)
-    if order and ticks:
-        _network_ticks(ax, atlas, fontsize=fontsize)
-    elif not ticks:
-        ax.set_xticks([]); ax.set_yticks([])
     if order and strips:
         _color_strips(ax, atlas)
     if colorbar:
         ax.figure.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label=cbar_label)
+    # after the colorbar, which shrinks the axes, so label spacing uses the final size
+    if order and ticks:
+        _network_ticks(ax, atlas, fontsize=fontsize)
+    elif not ticks:
+        ax.set_xticks([]); ax.set_yticks([])
     if title:
         ax.set_title(title)
     if xlabel:

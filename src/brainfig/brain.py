@@ -25,8 +25,18 @@ VIEWS = {  # (hemisphere, elevation, azimuth)
 _CACHE: dict = {}
 
 
+def _require():
+    """Import check with an install hint, like brainfig.interactive."""
+    try:
+        import nibabel  # noqa: F401
+        import nilearn  # noqa: F401
+    except ImportError as e:
+        raise ImportError('brain views need nilearn and nibabel: pip install "brainfig[brain]"') from e
+
+
 def atlas_image(atlas: Atlas, atlas_img=None, data_dir: Optional[str] = None):
     """The labels volume of ``atlas`` as a nibabel image."""
+    _require()
     import nibabel as nib
 
     if atlas_img is not None:
@@ -46,6 +56,7 @@ def _codes(atlas: Atlas) -> np.ndarray:
 
 def paint(values, atlas: Atlas, atlas_img=None, data_dir: Optional[str] = None, background: float = 0.0):
     """Volume with each ROI's voxels set to its value (``background`` elsewhere)."""
+    _require()
     import nibabel as nib
 
     v = np.asarray(values, float)
@@ -62,6 +73,7 @@ def paint(values, atlas: Atlas, atlas_img=None, data_dir: Optional[str] = None, 
 def _mesh(hemi: str, surface: str, mesh: str):
     key = ("mesh", hemi, surface, mesh)
     if key not in _CACHE:
+        _require()
         from nilearn import datasets
         from nilearn import surface as nsurf
 
@@ -261,6 +273,7 @@ def plot_brain_nodes(values, atlas: Atlas, cmap="YlOrRd", threshold: Optional[fl
                      node_size=None, display_mode: str = "lzry", colorbar: bool = True,
                      title: Optional[str] = None, axes=None, figure=None):
     """ROI values as markers at ROI centroids on a glass brain; needs no labels volume."""
+    _require()
     from nilearn import plotting
 
     if atlas.coords is None:

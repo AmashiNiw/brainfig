@@ -73,6 +73,21 @@ img = bf.brain.paint(node_importance, atlas)                             # NIfTI
 
 Each surface vertex takes the most frequent ROI sampled between the white and pial surfaces, so region borders stay sharp. Subcortical and cerebellar ROIs do not reach the cortical surface; use the glass-brain or node view for them. `plot_brain` accepts a matplotlib `SubFigure` as `fig=`, so brain views and chords can share one figure (see `scripts/demo_xia_style.py`).
 
+## Interactive figures in Jupyter
+
+`pip install "brainfig[interactive]"` adds controls next to each figure. Change networks (reorder, or merge with `Att=dAtt+vAtt`), palette, top-%, colour limits, thresholds, views and size; **Save** writes the figure, and **Show code** prints brainfig code that rebuilds exactly the figure on screen (the tests check this pixel for pixel).
+
+```python
+from brainfig import interactive as bfi
+
+bfi.chord(W, atlas, node_values=importance)        # circle or split, thumbnails, labels
+bfi.matrix(W, atlas)                               # ROI or network level
+bfi.brain(values, atlas, data_dir="~/nilearn_data") # views, threshold, surface
+bfi.group(W_ctrl, W_pd, atlas, p=pvalues)          # mask by p or FDR
+```
+
+`examples/interactive.ipynb` runs all four on synthetic data.
+
 ## The AAL-116 network table
 
 `src/brainfig/data/aal116.csv` is built by `scripts/build_aal116_yeo7.py` from voxel overlap between the AAL-116 SPM12 volume (as fetched by `nilearn.datasets.fetch_atlas_aal`) and the Yeo et al. (2011) 7-network MNI152 volume (liberal mask, shipped with FreeSurfer):

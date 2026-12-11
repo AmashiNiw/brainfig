@@ -210,3 +210,24 @@ def test_circle_chord_thumbnails():
     # one thumbnail per network: inset axes of the chord, or figure axes on older matplotlib
     assert len(getattr(ax, "child_axes", [])) + len(fig.axes) - 1 == 2
     fig.canvas.draw()
+
+
+def test_spread_keeps_order_and_gap():
+    from brainfig.matrix import _spread
+    pos = np.array([1.0, 2.0, 2.5, 3.0, 20.0])
+    out = _spread(pos, 2.0, -0.5, 30)
+    assert (np.diff(out) >= 2.0 - 1e-9).all() and out[-1] == 20.0   # order and gap kept; far label untouched
+    assert out[0] >= -0.5 and abs(out[:4].mean() - pos[:4].mean()) < 0.5  # cluster stays near its place
+    assert np.array_equal(_spread(np.array([0.0, 50.0]), 2.0, 0, 60), [0.0, 50.0])
+
+
+def test_matrix_tick_labels_do_not_overlap(aal):
+    fig, ax = plt.subplots(figsize=(5, 4.5))
+    bf.plot_matrix(np.random.default_rng(0).random((116, 116)), aal, ax=ax)
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    boxes = [t.get_window_extent(r) for t in ax.get_yticklabels()]
+    for a, b in zip(boxes, boxes[1:]):
+        assert not a.overlaps(b)
+    from brainfig.matrix import _label_gap
+    assert (np.diff(ax.get_xticks()) >= 1.4 * _label_gap(ax, 116)).all()  # 45-degree labels need 1/sin(45) room
