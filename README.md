@@ -13,14 +13,15 @@ All pictures in this README come from seeded synthetic connectomes (`scripts/mak
 import brainfig as bf
 
 atlas = bf.Atlas.load("aal116")            # AAL-116 with Yeo-7 networks + Sub (subcortex/cerebellum)
+                                           # or "schaefer100", "schaefer200", "schaefer400"
 
 bf.plot_matrix(W, atlas, cbar_label="|w_ij|")          # ROI x ROI, grouped by network
 bf.plot_network_matrix(W, atlas)                       # network x network, annotated
 bf.plot_chord(W, atlas, top_pct=2)                     # rows (e.g. SC) right, columns (e.g. FC) left
-fig, axes, diff = bf.plot_group_difference(W_ctrl, W_pd, atlas)
+bf.plot_group_difference(W_ctrl, W_pd, atlas)          # controls, patients, difference
 
 diff, p = bf.permutation_test(ctrl_stack, pd_stack, n_perm=5000)
-fig, axes, _ = bf.plot_group_difference(W_ctrl, W_pd, atlas, mask=bf.fdr(p, symmetric=True))
+bf.plot_group_difference(W_ctrl, W_pd, atlas, mask=bf.fdr(p, symmetric=True))
 
 with bf.paper("lncs"):                                 # MICCAI-sized fonts, Type 42 PDF fonts
     fig, ax = plt.subplots(figsize=bf.figsize("lncs", aspect=0.5))
@@ -29,6 +30,39 @@ with bf.paper("lncs"):                                 # MICCAI-sized fonts, Typ
 ```
 
 ![plot_matrix and plot_network_matrix](docs/images/matrix.png)
+
+### Every plot works the same way
+
+Every plot takes `ax=` (or makes its own figure) and returns a `bf.Plot`:
+
+```python
+p = bf.plot_circle_chord(W, atlas, top_pct=2)
+p.fig, p.ax, p.axes          # where it drew
+p.colorbar, p.colorbars      # colorbars it added
+p.artist                     # main artist: image, ribbon collection, bars, or nilearn display
+p["edges"]                   # what it computed: rows, cols, weights of the drawn ribbons
+p.save("figures/chord")      # .pdf and .png of the whole figure
+```
+
+`p.values` lists what each plot computed: `"matrix"` for matrices, `"edges"` and `"n_edges"` for chords, `"diff"` for group differences, `"values"` for brain views.
+
+### Paper figures
+
+`bf.panels` lays out a figure at a venue's column width with (a), (b), ... labels. Plots that draw several panels (group differences, brain views, glass brains) fill the area of the `ax` they are given, so any plot fits any panel:
+
+```python
+fig, ax = bf.panels("AB;CC;DE", venue="ieee", height=9)    # IEEE double column
+bf.plot_matrix(fc, atlas, ax=ax["A"], cmap="RdBu_r", center=0, title="FC")
+bf.plot_circle_chord(fc, atlas, ax=ax["B"], top_pct=1, title="Top 1%")
+bf.plot_group_difference(ctrl, pat, atlas, ax=ax["C"], fontsize=5)
+bf.brain.plot_brain(importance, atlas, ax=ax["D"], views=("lateral_left", "medial_left"))
+bf.brain.plot_brain_glass(importance, atlas, ax=ax["E"], display_mode="lr")
+bf.savefig(fig, "figures/fig3")
+```
+
+<p align="center"><img src="docs/images/panels.png" width="80%" alt="Five-panel figure made with bf.panels"></p>
+
+`bf.label_panels(axes)` adds the same labels to axes you made yourself.
 
 <p align="center"><img src="docs/images/chord_split.png" width="45%" alt="Split chord, rows on the right and columns on the left"></p>
 
@@ -62,8 +96,8 @@ ROI boxes on the inner ring are filled for ROIs with a drawn connection, or shad
 Needs `pip install "brainfig[brain]"` (nilearn). The cortical surface is nilearn's bundled fsaverage5; the AAL volume is fetched by nilearn on first use (or pass `atlas_img=` / `data_dir=`).
 
 ```python
-fig, axes = bf.brain.plot_brain(node_importance, atlas, threshold=0.5, cmap="winter_r",
-                                cbar_label="Node importance")            # lateral + medial, both hemispheres
+bf.brain.plot_brain(node_importance, atlas, threshold=0.5, cmap="winter_r",
+                    cbar_label="Node importance")                        # lateral + medial, both hemispheres
 bf.brain.plot_brain_glass(node_importance, atlas)                        # glass brain: includes subcortex and cerebellum
 bf.brain.plot_brain_nodes(node_importance, atlas, threshold=0.5)         # markers at ROI centroids, no volume needed
 img = bf.brain.paint(node_importance, atlas)                             # NIfTI with each ROI set to its value
@@ -71,7 +105,7 @@ img = bf.brain.paint(node_importance, atlas)                             # NIfTI
 
 ![Glass brain: includes subcortex and cerebellum](docs/images/brain_glass.png)
 
-Each surface vertex takes the most frequent ROI sampled between the white and pial surfaces, so region borders stay sharp. Subcortical and cerebellar ROIs do not reach the cortical surface; use the glass-brain or node view for them. `plot_brain` accepts a matplotlib `SubFigure` as `fig=`, so brain views and chords can share one figure (see `scripts/demo_xia_style.py`).
+Each surface vertex takes the most frequent ROI sampled between the white and pial surfaces, so region borders stay sharp. Subcortical and cerebellar ROIs do not reach the cortical surface; use the glass-brain or node view for them. Brain views take `ax=` like every other plot, or a matplotlib `SubFigure` as `fig=` (see `scripts/demo_xia_style.py`).
 
 ## Interactive figures in Jupyter
 
@@ -88,15 +122,26 @@ bfi.group(W_ctrl, W_pd, atlas, p=pvalues)          # mask by p or FDR
 
 `examples/interactive.ipynb` runs all four on synthetic data.
 
-## The AAL-116 network table
+## Atlases
+
+| `Atlas.load(...)` | ROIs | Networks | Source |
+|---|---|---|---|
+| `"aal116"` | 116 | Sub + Yeo-7 (8) | AAL-116 SPM12, mapped onto Yeo-7 by voxel overlap (below) |
+| `"schaefer100"` | 100 | Yeo-7 | Schaefer et al. (2018), 7-network order |
+| `"schaefer200"` | 200 | Yeo-7 | Schaefer et al. (2018), 7-network order |
+| `"schaefer400"` | 400 | Yeo-7 | Schaefer et al. (2018), 7-network order |
+
+All use the same network names (`VS`, `SM`, `dAtt`, `vAtt`, `LM`, `FP`, `DMN`) and colours, so merges, orders and palettes carry over between atlases. Schaefer parcels name their own network (`LH_Vis_1`), so their tables need no mapping; `scripts/build_schaefer.py` writes them from the parcellation's label list and volume, with each parcel's centre of mass (moved inside the parcel when it falls outside) as its coordinate. Rows follow the label codes, which is the ROI order of `NiftiLabelsMasker` time series. Brain views fetch the labels volume through nilearn on first use.
+
+Any other parcellation works through `Atlas.from_assignment` (above).
+
+### The AAL-116 network table
 
 `src/brainfig/data/aal116.csv` is built by `scripts/build_aal116_yeo7.py` from voxel overlap between the AAL-116 SPM12 volume (as fetched by `nilearn.datasets.fetch_atlas_aal`) and the Yeo et al. (2011) 7-network MNI152 volume (liberal mask, shipped with FreeSurfer):
 
 - each region gets the Yeo network holding most of its 1 mm voxels; left/right pairs are pooled so both hemispheres agree;
 - regions with less than 30% of their voxels in the Yeo cortical mask are `Sub`. Every subcortical, cerebellar, hippocampal and amygdala region has coverage ≤ 0.17 and every cortical region ≥ 0.43, so the cut-off is not sensitive;
 - `purity`, `runner_up` and the `frac_*` columns record how clear each assignment is. Twelve cortical regions have purity below 0.5 (e.g. precuneus 0.37 DMN vs 0.31 dAtt), which is a limit of mapping a coarse anatomical atlas onto functional networks.
-
-Rows follow AAL label-code order, which is the ROI order of `NiftiLabelsMasker` time series.
 
 ## Development
 
