@@ -1,0 +1,54 @@
+# brainfig
+
+Atlas-aware figures for brain connectivity and cross-modal coupling (SC↔FC, group differences), so the network ordering, boundaries, labels and colours come from the atlas instead of being re-coded in every notebook.
+
+```python
+import brainfig as bf
+
+atlas = bf.Atlas.load("aal116")            # AAL-116 with Yeo-7 networks + Sub (subcortex/cerebellum)
+
+bf.plot_matrix(W, atlas, cbar_label="|w_ij|")          # ROI x ROI, grouped by network
+bf.plot_network_matrix(W, atlas)                       # network x network, annotated
+bf.plot_chord(W, atlas, top_pct=2)                     # rows (e.g. SC) right, columns (e.g. FC) left
+fig, axes, diff = bf.plot_group_difference(W_ctrl, W_pd, atlas)
+
+diff, p = bf.permutation_test(ctrl_stack, pd_stack, n_perm=5000)
+fig, axes, _ = bf.plot_group_difference(W_ctrl, W_pd, atlas, mask=bf.fdr(p, symmetric=True))
+
+with bf.paper("lncs"):                                 # MICCAI-sized fonts, Type 42 PDF fonts
+    fig, ax = plt.subplots(figsize=bf.figsize("lncs", aspect=0.5))
+    ...
+    bf.savefig(fig, "figures/fig2_coupling")           # writes .pdf and .png
+```
+
+Your own parcellation or network assignment:
+
+```python
+atlas = bf.Atlas.from_assignment("yeo8_aal116.npy", ["Sub", "VS", "SM", "dAtt", "vAtt", "LM", "FP", "DMN"],
+                                 bf.GMSSFUSE_COLORS)
+```
+
+A matrix whose size does not match the atlas raises an error; there is no silent fallback partition.
+
+## The AAL-116 network table
+
+`src/brainfig/data/aal116.csv` is built by `scripts/build_aal116_yeo7.py` from voxel overlap between the AAL-116 SPM12 volume (as fetched by `nilearn.datasets.fetch_atlas_aal`) and the Yeo et al. (2011) 7-network MNI152 volume (liberal mask, shipped with FreeSurfer):
+
+- each region gets the Yeo network holding most of its 1 mm voxels; left/right pairs are pooled so both hemispheres agree;
+- regions with less than 30% of their voxels in the Yeo cortical mask are `Sub`. Every subcortical, cerebellar, hippocampal and amygdala region has coverage ≤ 0.17 and every cortical region ≥ 0.43, so the cut-off is not sensitive;
+- `purity`, `runner_up` and the `frac_*` columns record how clear each assignment is. Twelve cortical regions have purity below 0.5 (e.g. precuneus 0.37 DMN vs 0.31 dAtt), which is a limit of mapping a coarse anatomical atlas onto functional networks.
+
+Rows follow AAL label-code order, which is the ROI order of `NiftiLabelsMasker` time series.
+
+## Development
+
+```bash
+python -m venv .venv && .venv/bin/pip install -e ".[test]"
+.venv/bin/python -m pytest
+```
+
+`scripts/reproduce_brain_fc_sc.py` rebuilds the GM-SSFuse interaction figures from saved coupling matrices and checks the network-level values against the original notebook code.
+
+## License
+
+MIT
