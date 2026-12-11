@@ -91,6 +91,37 @@ bf.plot_circle_chord(edge_importance, xia, node_values=node_importance, thumbnai
 
 ROI boxes on the inner ring are filled for ROIs with a drawn connection, or shaded by `node_values`. With `thumbnails=True` (needs the brain extra below) each network gets a small brain beside its arc: cortical networks on the surface, in the lateral or medial view that shows more of the network; subcortex and cerebellum as voxel surfaces inside a faint brain outline. `thumbnail_views={"DMN": "medial_left"}` overrides the view.
 
+## Loading matrices
+
+`bf.load_matrix` replaces the loading code at the top of each notebook. It checks the size against the atlas and says whether the matrix is directed:
+
+```python
+fc = bf.load_matrix("sub-01_AAL116_correlation_matrix.mat", atlas)
+# <Connectivity 116 x 116, undirected (symmetric), AAL-116 / Yeo-7; from sub-01_AAL116_correlation_matrix.mat:data>
+
+pd = bf.load_matrix("patients/sub-*/sub-*_AAL116_correlation_matrix.mat", atlas)   # one file per subject
+pd.subjects                  # ("sub-01", "sub-02", ...) from the BIDS sub- entity, else the file names
+pd.subject("sub-02")         # one subject
+ctrl = bf.load_matrix("dataset_FC/Control/X.npy", atlas)                       # (subjects, N, N) stack
+
+A = bf.load_matrix("A_fc_to_sc_mean.npy", atlas)
+A.directed                   # True: plot_circle_chord then draws both directions
+
+diff, p = bf.permutation_test(ctrl, pd)
+bf.plot_group_difference(ctrl.mean(0), pd.mean(0), atlas, mask=bf.fdr(p, symmetric=True))
+```
+
+| Source | Notes |
+|---|---|
+| `.mat` | needs scipy (`pip install "brainfig[mat]"`); MATLAB v7.3 files also need h5py. A file with several variables needs `key=`, unless only one has the atlas size. Cell arrays of matrices become stacks. |
+| `.npy`, `.npz` | `.npz` with several arrays: as `.mat` |
+| `.csv`, `.tsv`, `.txt` | comma, tab or space separated; ROI labels as a header row and/or first column are allowed. When the labels are the atlas labels in another order, rows and columns are put in atlas order. |
+| list of files or glob pattern | loaded as a stack of subjects |
+| array | `(N, N)`, `(subjects, N, N)`, or `(N, N, subjects)` as MATLAB stores stacks |
+| nilearn `ConnectivityMeasure` | its output, square or `vectorize=True` (unpacked using `measure=cm` or the atlas size), or the fitted measure itself for its `mean_` |
+
+The result works wherever an array does (`np.asarray(fc)`, `fc.mean(0)`, `ctrl - pd`). `directed=False` requires a symmetric matrix and raises otherwise; `directed=True` treats a symmetric one as directed. `fc.notes` lists what the loader changed or found: moved axes, reordered labels, NaNs. A wrong size raises with the bundled atlas it would fit, and a time series (time × ROIs) raises with a pointer to `ConnectivityMeasure`.
+
 ## ROI values on the brain
 
 Needs `pip install "brainfig[brain]"` (nilearn). The cortical surface is nilearn's bundled fsaverage5; the AAL volume is fetched by nilearn on first use (or pass `atlas_img=` / `data_dir=`).

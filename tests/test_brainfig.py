@@ -375,3 +375,140 @@ def test_build_any_volume(tmp_path):
     out = np.asarray(split.dataobj)
     assert new == {7: "L_Insula", 17: "R_Insula"}
     assert (out[2:5] == 7).all() and (out[5:8] == 17).all() and (out[:2] == 0).all()
+
+
+# ---------------------------------------------------------------------- loaders
+def _fc(n, seed=0):
+    rng = np.random.default_rng(seed)
+    return np.corrcoef(rng.standard_normal((n, 40)))
+
+
+def test_load_array_and_directed(aal):
+    W = _fc(116)
+    m = bf.load_matrix(W, aal)
+    assert not m.directed and m.shape == (116, 116) and m.atlas is aal and not m.is_stack
+    assert np.asarray(m) is m.data and type(m - m) is np.ndarray and m.T.shape == (116, 116)
+    noisy = (W + 1e-9 * np.random.default_rng(1).standard_normal(W.shape)).astype("float32")
+    assert not bf.load_matrix(noisy, aal).directed            # rounding is not direction
+    A = np.random.default_rng(2).random((116, 116))
+    d = bf.load_matrix(A, aal)
+    assert d.directed and "directed" in repr(d)
+    assert bf.load_matrix(W, aal, directed=True).directed
+    with pytest.raises(ValueError, match="not symmetric"):
+        bf.load_matrix(A, aal, directed=False)
+    # plots take it as an array and use its direction
+    assert bf.plot_circle_chord(d, aal)["n_edges"] > bf.plot_circle_chord(A, aal, symmetric=True)["n_edges"] / 2
+    bf.plot_matrix(m, aal)
+
+
+def test_load_checks_size(aal):
+    with pytest.raises(ValueError, match="matches schaefer100"):
+        bf.load_matrix(_fc(100), aal)
+    with pytest.raises(ValueError, match="No bundled atlas has 48"):
+        bf.load_matrix(_fc(48), aal)
+    with pytest.raises(ValueError, match="time series"):
+        bf.load_matrix(np.zeros((200, 116)), aal)
+    with pytest.raises(ValueError, match="stack of 3"):
+        bf.plot_matrix(np.stack([_fc(116)] * 3), aal)
+
+
+def test_load_stacks(aal, tmp_path):
+    S = np.stack([_fc(116, s) for s in range(3)])
+    m = bf.load_matrix(S, aal)
+    assert m.is_stack and m.n_subjects == 3 and m.mean(0).shape == (116, 116)
+    last = bf.load_matrix(np.moveaxis(S, 0, -1), aal)          # MATLAB order: N x N x subjects
+    assert np.array_equal(last.data, S) and "last axis" in last.notes[0]
+    np.save(tmp_path / "X.npy", S)
+    assert np.array_equal(bf.load_matrix(tmp_path / "X.npy", aal).data, S)
+    # one file per subject, BIDS names
+    for i, sub in enumerate(["sub-02", "sub-01", "sub-10"]):
+        (tmp_path / sub).mkdir()
+        np.save(tmp_path / sub / f"{sub}_AAL116_fc.npy", S[i])
+    g = bf.load_matrix(str(tmp_path / "sub-*" / "sub-*_AAL116_fc.npy"), aal)
+    assert g.subjects == ("sub-01", "sub-02", "sub-10")
+    assert np.array_equal(g.subject("sub-02").data, S[0]) and np.array_equal(g[0], S[1])
+    # plain file names: the shared tail is dropped
+    paths = []
+    for i, name in enumerate(["ctrl_a", "ctrl_b"]):
+        paths.append(tmp_path / f"{name}_aal116_fc.csv")
+        np.savetxt(paths[-1], S[i], delimiter=",")
+    assert bf.load_matrix(paths, aal).subjects == ("ctrl_a", "ctrl_b")
+    # same file name in per-subject folders
+    for name in ("p1", "p2"):
+        (tmp_path / name).mkdir()
+        np.save(tmp_path / name / "fc.npy", S[0])
+    assert bf.load_matrix(str(tmp_path / "p*" / "fc.npy"), aal).subjects == ("p1", "p2")
+    with pytest.raises(FileNotFoundError):
+        bf.load_matrix(str(tmp_path / "nothing*.npy"), aal)
+
+
+def test_load_mat(aal, tmp_path):
+    sio = pytest.importorskip("scipy.io")
+    W, S = _fc(116), np.stack([_fc(116, s) for s in range(3)])
+    sio.savemat(tmp_path / "one.mat", {"data": W})
+    m = bf.load_matrix(tmp_path / "one.mat", aal)
+    assert np.allclose(m.data, W) and m.source.endswith("one.mat:data")
+    sio.savemat(tmp_path / "two.mat", {"fc": np.moveaxis(S, 0, -1), "ts": np.zeros((50, 116))})
+    assert np.allclose(bf.load_matrix(tmp_path / "two.mat", aal).data, S)  # the one of atlas size
+    with pytest.raises(ValueError, match="key="):
+        bf.load_matrix(tmp_path / "two.mat")
+    assert bf.load_matrix(tmp_path / "two.mat", key="fc").n_subjects == 3
+    cells = np.empty((1, 3), object)
+    for i in range(3):
+        cells[0, i] = S[i]
+    sio.savemat(tmp_path / "cells.mat", {"C": cells})
+    assert np.allclose(bf.load_matrix(tmp_path / "cells.mat", aal).data, S)
+
+
+def test_load_text_tables(aal, tmp_path):
+    W = _fc(116)
+    np.savetxt(tmp_path / "plain.txt", W)
+    np.savetxt(tmp_path / "plain.tsv", W, delimiter="\t")
+    for f in ("plain.txt", "plain.tsv"):
+        assert np.allclose(bf.load_matrix(tmp_path / f, aal).data, W)
+    # labelled table (pandas style) in another order -> atlas order
+    perm = np.random.default_rng(3).permutation(116)
+    labels = [aal.labels[i] for i in perm]
+    with open(tmp_path / "labelled.csv", "w") as f:
+        f.write("," + ",".join(f'"{x}"' for x in labels) + "\n")
+        for i, lab in zip(perm, labels):
+            f.write(f'"{lab}",' + ",".join(repr(float(v)) for v in W[i, perm]) + "\n")
+    m = bf.load_matrix(tmp_path / "labelled.csv", aal)
+    assert np.allclose(m.data, W) and "atlas order" in m.notes[0]
+    with open(tmp_path / "bad.csv", "w") as f:
+        f.write("1,2\n3,x\n")
+    with pytest.raises(ValueError, match="'x'"):
+        bf.load_matrix(tmp_path / "bad.csv")
+    with pytest.raises(ValueError, match="expected one of"):
+        bf.load_matrix(__file__)
+
+
+def test_load_connectivity_measure(aal):
+    pytest.importorskip("nilearn")
+    from nilearn.connectome import ConnectivityMeasure
+
+    rng = np.random.default_rng(0)
+    ts = [rng.standard_normal((60, 116)) for _ in range(4)]
+    square = ConnectivityMeasure(kind="correlation").fit_transform(ts)
+    for discard in (False, True):
+        cm = ConnectivityMeasure(kind="correlation", vectorize=True, discard_diagonal=discard)
+        vec = cm.fit_transform(ts)
+        ref = square.copy()
+        if discard:
+            ref[:, np.arange(116), np.arange(116)] = 0
+        assert np.allclose(bf.load_matrix(vec, aal, measure=cm).data, ref)
+        assert np.allclose(bf.load_matrix(vec, aal).data, ref)   # the atlas size settles it
+        assert np.allclose(bf.load_matrix(vec[0], aal).data, ref[0])
+    with pytest.raises(ValueError, match="vectorized"):
+        bf.load_matrix(vec)
+    assert np.allclose(bf.load_matrix(square, aal).data, square)
+    m = bf.load_matrix(cm, aal)
+    assert m.shape == (116, 116) and "mean_" in m.source
+    with pytest.raises(ValueError, match="not fitted"):
+        bf.load_matrix(ConnectivityMeasure(), aal)
+
+
+def test_directed_check_scales_with_the_values(aal):
+    A = np.random.default_rng(4).random((116, 116)) * 1e-9          # tiny but asymmetric
+    assert np.allclose(A, A.T) and bf.is_directed(A)                # np.allclose's fixed atol misses it
+    assert bf.plot_circle_chord(A, aal, top_pct=1)["n_edges"] == bf.plot_circle_chord(A, aal, top_pct=1, symmetric=False)["n_edges"]

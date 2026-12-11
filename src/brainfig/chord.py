@@ -9,6 +9,7 @@ from matplotlib.collections import LineCollection
 from matplotlib.patches import Patch
 
 from .atlas import Atlas
+from .connectivity import is_directed
 from .layout import Plot
 from .style import lighten
 
@@ -185,7 +186,8 @@ def plot_circle_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 2.0,
 
     Networks sit around the circle in atlas order (clockwise from the top by default), with
     one box per ROI on the inner ring. ``W`` is treated as undirected when it is symmetric
-    (or ``symmetric=True``), so each connection is drawn once. Ribbon width and opacity
+    (or ``symmetric=True``, or a :class:`~brainfig.Connectivity` loaded as undirected), so
+    each connection is drawn once. Ribbon width and opacity
     follow the weight. ROI boxes are filled when the ROI has a drawn connection, or, with
     ``node_values`` (e.g. node importance), shaded by value. With ``thumbnails`` a small brain
     showing each network's ROIs sits beside its arc (needs nilearn and the atlas volume, see
@@ -195,9 +197,10 @@ def plot_circle_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 2.0,
     """
     from matplotlib.colors import to_rgba
 
+    directed = getattr(W, "directed", None)  # known for a loaded Connectivity
     W = atlas.check(W).astype(float)
     if symmetric is None:
-        symmetric = np.allclose(W, W.T, equal_nan=True)
+        symmetric = not (directed if directed is not None else is_directed(W))
     n = atlas.n_rois
     iu = np.triu_indices(n, 1) if symmetric else np.nonzero(~np.eye(n, dtype=bool))
     vals = W[iu]

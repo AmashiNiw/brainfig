@@ -266,6 +266,9 @@ class Atlas:
     def check(self, W) -> np.ndarray:
         """Return ``W`` as an array, raising if it does not match the atlas size."""
         W = np.asarray(W)
+        if W.ndim == 3 and W.shape[1:] == (self.n_rois, self.n_rois):
+            raise ValueError(f"a stack of {W.shape[0]} matrices where one matrix is expected; "
+                             "pass one subject or the mean, e.g. W.mean(0)")
         if W.ndim != 2 or W.shape != (self.n_rois, self.n_rois):
             raise ValueError(f"matrix of shape {W.shape} does not match {self.name} "
                              f"({self.n_rois} ROIs)")

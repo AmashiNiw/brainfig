@@ -16,6 +16,7 @@ test = ["pytest"]
 brain = ["nilearn>=0.10", "nibabel"]
 interactive = ["ipywidgets>=8"]
 build-atlas = ["nibabel"]
+mat = ["scipy"]  # .mat files; MATLAB v7.3 also needs h5py
 
 [tool.setuptools.packages.find]
 where = ["src"]
