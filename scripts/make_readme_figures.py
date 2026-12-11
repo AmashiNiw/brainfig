@@ -77,17 +77,27 @@ def main():
     save(fig, "circle_chord.png")
 
     diff, pval = bf.permutation_test(controls, patients, n_perm=500, seed=0)
-    fig, axes, _ = bf.plot_group_difference(controls.mean(0), patients.mean(0), atlas, mask=pval < 0.01,
-                                            labels=("Controls", "Patients"),
-                                            diff_label="Patients − controls (p < 0.01)")
-    save(fig, "group_difference.png")
+    p = bf.plot_group_difference(controls.mean(0), patients.mean(0), atlas, mask=pval < 0.01,
+                                 labels=("Controls", "Patients"), diff_label="Patients − controls (p < 0.01)")
+    save(p.fig, "group_difference.png")
 
-    fig, _ = bf.brain.plot_brain(importance, atlas, threshold=0.4, vmin=0.4, vmax=1, cmap="YlOrRd",
-                                 cbar_label="Node importance", title="brain.plot_brain", data_dir=a.nilearn_data)
-    save(fig, "brain_surface.png")
+    p = bf.brain.plot_brain(importance, atlas, threshold=0.4, vmin=0.4, vmax=1, cmap="YlOrRd",
+                            cbar_label="Node importance", title="brain.plot_brain", data_dir=a.nilearn_data)
+    save(p.fig, "brain_surface.png")
+
+    fig, ax = bf.panels("AB;CC;DE", venue="ieee", height=9)
+    bf.plot_matrix(fc, atlas, ax=ax["A"], cmap="RdBu_r", center=0, title="FC")
+    bf.plot_circle_chord(fc - np.eye(116), atlas, ax=ax["B"], top_pct=1, title="Top 1%")
+    bf.plot_group_difference(controls.mean(0), patients.mean(0), atlas, ax=ax["C"], fontsize=5,
+                             labels=("Controls", "Patients"), diff_label="Patients − controls")
+    bf.brain.plot_brain(importance, atlas, ax=ax["D"], threshold=0.4, views=("lateral_left", "medial_left"),
+                        cbar_label="importance", data_dir=a.nilearn_data)
+    bf.brain.plot_brain_glass(importance, atlas, ax=ax["E"], threshold=0.4, display_mode="lr",
+                              data_dir=a.nilearn_data)
+    save(fig, "panels.png")
 
     fig = plt.figure(figsize=(9, 3))
-    bf.brain.plot_brain_glass(importance, atlas, figure=fig, threshold=0.4, vmin=0.4, vmax=1,
+    bf.brain.plot_brain_glass(importance, atlas, fig=fig, threshold=0.4, vmin=0.4, vmax=1,
                               title="brain.plot_brain_glass", data_dir=a.nilearn_data)
     save(fig, "brain_glass.png")
 

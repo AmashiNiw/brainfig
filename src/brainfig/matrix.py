@@ -8,6 +8,7 @@ import numpy as np
 from matplotlib.colors import TwoSlopeNorm
 
 from .atlas import Atlas
+from .layout import Plot
 
 
 def reorder(W, atlas: Atlas) -> np.ndarray:
@@ -149,7 +150,7 @@ def plot_matrix(W, atlas: Atlas, ax=None, cmap: str = "viridis", vmin=None, vmax
     """Plot an ROI x ROI matrix grouped by network, with network boundaries and labels.
 
     ``center`` (e.g. ``0`` for differences) gives a diverging scale around that value.
-    Returns the ``AxesImage``.
+    Returns a :class:`~brainfig.Plot` with ``values["matrix"]``, the matrix as drawn.
     """
     W = reorder(W, atlas) if order else atlas.check(W)
     if ax is None:
@@ -169,8 +170,7 @@ def plot_matrix(W, atlas: Atlas, ax=None, cmap: str = "viridis", vmin=None, vmax
             ax.axvline(e - 0.5, color=lc, linewidth=0.6, alpha=0.7)
     if order and strips:
         _color_strips(ax, atlas)
-    if colorbar:
-        ax.figure.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label=cbar_label)
+    cbars = [ax.figure.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label=cbar_label)] if colorbar else []
     # after the colorbar, which shrinks the axes, so label spacing uses the final size
     if order and ticks:
         _network_ticks(ax, atlas, fontsize=fontsize)
@@ -182,14 +182,18 @@ def plot_matrix(W, atlas: Atlas, ax=None, cmap: str = "viridis", vmin=None, vmax
         ax.set_xlabel(xlabel)
     if ylabel:
         ax.set_ylabel(ylabel)
-    return im
+    return Plot("matrix", ax.figure, [ax], cbars, im, {"matrix": W})
 
 
 def plot_network_matrix(W, atlas: Atlas, ax=None, reduce: str = "mean", precomputed: bool = False,
                         cmap: str = "YlOrRd", vmin=None, vmax=None, annot: bool = True, fmt: str = ".2f",
                         colorbar: bool = True, cbar_label: Optional[str] = None, title: Optional[str] = None,
                         xlabel: Optional[str] = None, ylabel: Optional[str] = None, fontsize=None):
-    """Network x network heatmap of ``W`` (or of an already collapsed matrix with ``precomputed``)."""
+    """Network x network heatmap of ``W`` (or of an already collapsed matrix with ``precomputed``).
+
+    Returns a :class:`~brainfig.Plot` with ``values["matrix"]`` (networks x networks) and
+    ``values["networks"]`` (their names).
+    """
     C = np.asarray(W, float) if precomputed else network_matrix(W, atlas, reduce=reduce)
     names = [atlas.network_names[k] for k in atlas.present]
     if C.shape != (len(names), len(names)):
@@ -215,21 +219,23 @@ def plot_network_matrix(W, atlas: Atlas, ax=None, reduce: str = "mean", precompu
                 dark = (C[i, j] - lo) / max(hi - lo, 1e-12) > 0.6
                 ax.text(j, i, format(C[i, j], fmt), ha="center", va="center",
                         color="white" if dark else "black", fontsize=size)
-    if colorbar:
-        ax.figure.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label=cbar_label)
+    cbars = [ax.figure.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label=cbar_label)] if colorbar else []
     if title:
         ax.set_title(title)
     if xlabel:
         ax.set_xlabel(xlabel)
     if ylabel:
         ax.set_ylabel(ylabel)
-    return im
+    return Plot("network_matrix", ax.figure, [ax], cbars, im, {"matrix": C, "networks": names})
 
 
 def plot_network_strength(W, atlas: Atlas, ax=None, axis: int = 1, reduce: str = "sum",
                           fullnames: bool = True, annot: bool = True, title: Optional[str] = None,
                           xlabel: Optional[str] = None):
-    """Horizontal bars of per-network strength, coloured by network."""
+    """Horizontal bars of per-network strength, coloured by network.
+
+    Returns a :class:`~brainfig.Plot` with ``values["strength"]`` and ``values["networks"]``.
+    """
     vals = network_strength(W, atlas, axis=axis, reduce=reduce)
     names_src = atlas.network_fullnames if (fullnames and atlas.network_fullnames) else atlas.network_names
     names = [names_src[k] for k in atlas.present]
@@ -246,4 +252,4 @@ def plot_network_strength(W, atlas: Atlas, ax=None, axis: int = 1, reduce: str =
     ax.set_xlabel(xlabel or ("Total strength" if reduce == "sum" else "Mean strength"))
     if title:
         ax.set_title(title)
-    return bars
+    return Plot("network_strength", ax.figure, [ax], [], bars, {"strength": vals, "networks": names})

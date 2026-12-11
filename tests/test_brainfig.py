@@ -89,8 +89,8 @@ def test_plots_render(aal):
     bf.plot_matrix(W, aal, ax=axes[0, 0], strips=True)
     bf.plot_matrix(W - 0.5, aal, ax=axes[0, 1], cmap="RdBu_r", center=0)
     bf.plot_network_matrix(W, aal, ax=axes[0, 2])
-    n = bf.plot_chord(W, aal, ax=axes[1, 0], top_pct=2, ribbon_color="network", legend=True)
-    assert n == int(np.ceil(0.02 * W.size))
+    p = bf.plot_chord(W, aal, ax=axes[1, 0], top_pct=2, ribbon_color="network", legend=True)
+    assert p["n_edges"] == int(np.ceil(0.02 * W.size)) == len(p["edges"][2])
     bf.plot_network_strength(W, aal, ax=axes[1, 1])
     fig.canvas.draw()
 
@@ -105,9 +105,10 @@ def test_group_difference_and_stats(aal):
     # 200 permutations cannot pass FDR over 13,456 edges (min p = 1/201), so mask by p directly
     sig = p < 0.01
     assert sig[3, 4]
-    fig, axes, D = bf.plot_group_difference(A.mean(0) ** 2, B.mean(0) ** 2, aal, mask=sig)
-    assert np.count_nonzero(D) == sig.sum()
-    fig.canvas.draw()
+    p = bf.plot_group_difference(A.mean(0) ** 2, B.mean(0) ** 2, aal, mask=sig)
+    assert np.count_nonzero(p["diff"]) == sig.sum()
+    assert len(p.axes) == 3 and len(p.colorbars) == 3
+    p.fig.canvas.draw()
 
 
 def test_fdr_symmetric():
@@ -149,11 +150,13 @@ def test_circle_chord(aal):
     X = rng.random((116, 116))
     S = X + X.T
     fig, axes = plt.subplots(1, 3, figsize=(15, 5))
-    n = bf.plot_circle_chord(S, xia_atlas(), ax=axes[0], top_pct=2, legend=True)
+    p = bf.plot_circle_chord(S, xia_atlas(), ax=axes[0], top_pct=2, legend=True)
     m = 116 * 115 // 2
-    assert n == int(np.ceil(0.02 * m))  # undirected: each pair once
-    n2 = bf.plot_circle_chord(X, aal, ax=axes[1], top_pct=1)  # directed: ordered pairs
-    assert n2 == int(np.ceil(0.01 * 116 * 115))
+    assert p["n_edges"] == int(np.ceil(0.02 * m))  # undirected: each pair once
+    rows, cols, w = p["edges"]
+    assert (rows < cols).all() and (np.diff(w) <= 0).all()
+    p2 = bf.plot_circle_chord(X, aal, ax=axes[1], top_pct=1)  # directed: ordered pairs
+    assert p2["n_edges"] == int(np.ceil(0.01 * 116 * 115))
     bf.plot_circle_chord(S, aal, ax=axes[2], max_edges=20, node_values=S.sum(0))
     with pytest.raises(ValueError):
         bf.plot_circle_chord(S, aal, node_values=np.ones(5))
@@ -185,9 +188,9 @@ def test_paint_and_vertex_rois():
 
 def test_plot_brain_renders():
     img, atlas = _synthetic_volume()
-    fig, axes = bf.brain.plot_brain([0.2, 0.9], atlas, atlas_img=img, threshold=0.5, cbar_label="v")
-    assert len(axes) == 4
-    fig.canvas.draw()
+    p = bf.brain.plot_brain([0.2, 0.9], atlas, atlas_img=img, threshold=0.5, cbar_label="v")
+    assert len(p.axes) == 4 and p.colorbar is not None and np.isnan(p["values"][0])
+    p.fig.canvas.draw()
     with pytest.raises(ValueError):
         bf.brain.plot_brain([1.0], atlas, atlas_img=img)
 
@@ -205,8 +208,9 @@ def test_exposed_faces_single_voxel():
 def test_circle_chord_thumbnails():
     img, atlas = _synthetic_volume()
     fig, ax = plt.subplots(figsize=(5, 5))
-    bf.plot_circle_chord(np.array([[0, 1.0], [1.0, 0]]), atlas, ax=ax, top_pct=100, thumbnails=True,
-                         atlas_img=img)
+    p = bf.plot_circle_chord(np.array([[0, 1.0], [1.0, 0]]), atlas, ax=ax, top_pct=100, thumbnails=True,
+                             atlas_img=img)
+    assert len(p.axes) == 3  # chord + one thumbnail per network
     # one thumbnail per network: inset axes of the chord, or figure axes on older matplotlib
     assert len(getattr(ax, "child_axes", [])) + len(fig.axes) - 1 == 2
     fig.canvas.draw()
@@ -231,6 +235,45 @@ def test_matrix_tick_labels_do_not_overlap(aal):
         assert not a.overlaps(b)
     from brainfig.matrix import _label_gap
     assert (np.diff(ax.get_xticks()) >= 1.4 * _label_gap(ax, 116)).all()  # 45-degree labels need 1/sin(45) room
+
+
+def test_every_plot_returns_a_plot(aal, tmp_path):
+    rng = np.random.default_rng(4)
+    W = rng.random((116, 116))
+    fig, axd = bf.panels("AB;CD", figsize=(10, 10))
+    results = [bf.plot_matrix(W, aal, ax=axd["A"]), bf.plot_network_matrix(W, aal, ax=axd["B"]),
+               bf.plot_circle_chord(W + W.T, aal, ax=axd["C"]), bf.plot_network_strength(W, aal, ax=axd["D"])]
+    for p in results:
+        assert isinstance(p, bf.Plot) and p.fig is fig and p.ax in axd.values() and p.values
+    assert results[0].colorbar is not None and results[0]["matrix"].shape == (116, 116)
+    assert results[1]["matrix"].shape == (8, 8) and results[1]["networks"][0] == "Sub"
+    assert [axd[k].get_title(loc="left") for k in "ABCD"] == ["(a)", "(b)", "(c)", "(d)"]
+    assert results[0].save(str(tmp_path / "f"), formats=("png",)) == [str(tmp_path / "f.png")]
+
+
+def test_multi_panel_plots_fill_one_panel(aal, tmp_path):
+    rng = np.random.default_rng(5)
+    A, B = rng.random((116, 116)), rng.random((116, 116))
+    fig, axd = bf.panels("AB", figsize=(12, 4))
+    bf.plot_matrix(A, aal, ax=axd["A"])
+    assert axd["A"].get_title(loc="left") == "(a)"
+    p = bf.plot_group_difference(A, B, aal, ax=axd["B"], title="groups")
+    assert len(p.axes) == 3 and p.fig in fig.subfigs
+    texts = [t.get_text() for t in p.fig.texts]
+    assert "groups" in texts and "(b)" in texts   # title and panel label on the cell
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    # the three matrices sit in the right half, and panel A keeps its labels on the page
+    assert min(a.get_window_extent(r).x0 for a in p.axes) > fig.bbox.width * 0.45
+    assert min(t.get_window_extent(r).x0 for t in axd["A"].get_yticklabels()) >= 0
+    with pytest.raises(ValueError):
+        bf.plot_group_difference(A, B, aal, ax=[axd["A"], axd["B"]])
+    # labels added after plotting also land on the cell
+    fig2, axd2 = bf.panels("AB", figsize=(12, 4), labels=False)
+    q = bf.plot_group_difference(A, B, aal, ax=axd2["B"])
+    bf.label_panels(axd2)
+    assert [t.get_text() for t in q.fig.texts] == ["(b)"] and axd2["A"].get_title(loc="left") == "(a)"
+    assert q.save(str(tmp_path / "g"), formats=("png",))  # saves the whole figure, not the cell
 
 
 @pytest.mark.parametrize("n", [100, 200, 400])

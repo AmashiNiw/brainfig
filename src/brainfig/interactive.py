@@ -459,7 +459,7 @@ def group(W_a, W_b, atlas: Atlas, p=None, **fixed) -> Explorer:
         data["p"] = np.asarray(p, float)
 
     def build(prm, atlas_fig):
-        kw = {"axes": Expr("axes"), "labels": (prm["label_a"], prm["label_b"]), "normalize": prm["normalize"],
+        kw = {"ax": Expr("axes"), "labels": (prm["label_a"], prm["label_b"]), "normalize": prm["normalize"],
               "cmap": prm["cmap"], "diff_cmap": prm["diff_cmap"]}
         if prm["title"]:
             kw["title"] = prm["title"]

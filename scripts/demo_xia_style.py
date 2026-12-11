@@ -84,15 +84,13 @@ def main():
     l, r = fig.subfigures(1, 2, width_ratios=[1, 1.5])
     bf.brain.plot_brain(roi_diff, atlas, fig=l, cmap="YlOrRd", vmin=0, cbar_label="Difference in coupling",
                         title="(a) Difference in SC–FC coupling, NC vs PD", **kw)
-    ax = r.subplots()
-    ax.set_axis_off()
-    bf.brain.plot_brain_glass(roi_diff, atlas, axes=ax, figure=r, cmap="YlOrRd", vmin=0,
+    bf.brain.plot_brain_glass(roi_diff, atlas, ax=r.subplots(), cmap="YlOrRd", vmin=0,
                               title="(b) same, glass brain (incl. subcortex/cerebellum)", data_dir=a.nilearn_data)
     bf.savefig(fig, os.path.join(a.out, "xia_fig9_style"), formats=("png", "pdf"), dpi=200)
 
     # Node markers need no volume at all
-    disp = bf.brain.plot_brain_nodes(unit(dfc.sum(1)), atlas, threshold=0.5, title="FC node importance (markers)")
-    disp.savefig(os.path.join(a.out, "xia_nodes.png"), dpi=150)
+    p = bf.brain.plot_brain_nodes(unit(dfc.sum(1)), atlas, threshold=0.5, title="FC node importance (markers)")
+    p.save(os.path.join(a.out, "xia_nodes"), formats=("png",), dpi=150)
     print("figures in", a.out)
 
 

@@ -82,11 +82,11 @@ def figures(mats, ds, atlas, tag, out):
         fig.suptitle(ds, fontsize=20)
         bf.savefig(fig, f"{out}/{tag}/fig2b_network_{ds}", formats=("png",), dpi=150)
     if dk and f"W_ctrl_{dk}" in mats and f"W_patient_{dk}" in mats:
-        fig, axes, _ = bf.plot_group_difference(mats[f"W_ctrl_{dk}"], mats[f"W_patient_{dk}"], atlas,
-                                                labels=("Healthy Controls", "Patients"),
-                                                diff_label="Difference (Patient − HC)", title=dlabel,
-                                                xlabel="FC region (by network)", ylabel="SC region (by network)")
-        bf.savefig(fig, f"{out}/{tag}/fig4_disruption_{dk}_{ds}", formats=("png",), dpi=150)
+        p = bf.plot_group_difference(mats[f"W_ctrl_{dk}"], mats[f"W_patient_{dk}"], atlas,
+                                     labels=("Healthy Controls", "Patients"),
+                                     diff_label="Difference (Patient − HC)", title=dlabel,
+                                     xlabel="FC region (by network)", ylabel="SC region (by network)")
+        p.save(f"{out}/{tag}/fig4_disruption_{dk}_{ds}", formats=("png",), dpi=150)
     plt.close("all")
 
 

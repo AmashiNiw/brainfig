@@ -9,6 +9,7 @@ from matplotlib.collections import LineCollection
 from matplotlib.patches import Patch
 
 from .atlas import Atlas
+from .layout import Plot
 from .style import lighten
 
 
@@ -65,7 +66,8 @@ def plot_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 5.0, thresho
     ``W[i, j]`` is the coupling from row ROI ``i`` (e.g. a structural region) to column ROI
     ``j`` (e.g. a functional region). Both halves list networks from top to bottom in atlas
     order. ``ribbon_color`` is a colour, or ``"network"`` to colour ribbons by the row ROI's
-    network. Returns the number of ribbons drawn.
+    network. Returns a :class:`~brainfig.Plot`; ``values["edges"]`` holds the drawn
+    ``(rows, cols, weights)``, strongest first, and ``values["n_edges"]`` their number.
     """
     W = atlas.check(W).astype(float)
     if ax is None:
@@ -111,6 +113,7 @@ def plot_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 5.0, thresho
     ax.text(0.8, -lim, row_label, ha="center", va="top", fontsize=fontsize, fontweight="bold", color="#444444")
 
     rows, cols, w = top_edges(W, top_pct=top_pct, threshold=threshold, max_edges=max_edges)
+    lc = None
     if len(w):
         s = w / w.max() if w.max() > 0 else np.ones_like(w)
         t = np.linspace(0, 1, 48)[:, None]
@@ -138,7 +141,12 @@ def plot_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 5.0, thresho
                   fontsize=fontsize)
     if title:
         ax.set_title(title, fontweight="bold")
-    return len(w)
+    return _result("chord", ax, lc, rows, cols, w)
+
+
+def _result(kind, ax, ribbons, rows, cols, w, extra_axes=()):
+    return Plot(kind, ax.figure, [ax, *extra_axes], [], ribbons,
+                {"edges": (rows, cols, w), "n_edges": len(w)})
 
 
 def _ring(atlas: Atlas, start: float, clockwise: bool, pad: float):
@@ -182,7 +190,8 @@ def plot_circle_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 2.0,
     ``node_values`` (e.g. node importance), shaded by value. With ``thumbnails`` a small brain
     showing each network's ROIs sits beside its arc (needs nilearn and the atlas volume, see
     :mod:`brainfig.brain`); ``thumbnail_views`` maps network names to a view such as
-    ``"medial_left"``. Returns the number of ribbons.
+    ``"medial_left"``. Returns a :class:`~brainfig.Plot` like :func:`plot_chord`; the
+    thumbnail axes follow the chord axes in ``axes``.
     """
     from matplotlib.colors import to_rgba
 
@@ -212,6 +221,7 @@ def plot_circle_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 2.0,
     r_rib, r_box0, r_box1, r_arc0, r_arc1 = 0.84, 0.86, 0.93, 0.955, 1.10
 
     # ribbons: quadratic Bezier bending towards the centre, more for distant ROIs
+    ribbons = None
     if len(w):
         s = w / w.max() if w.max() > 0 else np.ones_like(w)
         u0 = np.c_[np.cos(np.radians(theta[rows])), np.sin(np.radians(theta[rows]))]
@@ -226,8 +236,9 @@ def plot_circle_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 2.0,
         a0, a1 = ribbon_alpha
         colors = [to_rgba(c, a0 + (a1 - a0) * v) for c, v in zip(base, s)]
         widths = ribbon_width[0] + (ribbon_width[1] - ribbon_width[0]) * s
-        ax.add_collection(LineCollection(curves[::-1], colors=colors[::-1], linewidths=widths[::-1],
-                                         zorder=2, capstyle="butt"))
+        ribbons = LineCollection(curves[::-1], colors=colors[::-1], linewidths=widths[::-1],
+                                 zorder=2, capstyle="butt")
+        ax.add_collection(ribbons)
 
     # ROI boxes on the inner ring
     if roi_boxes:
@@ -264,6 +275,7 @@ def plot_circle_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 2.0,
                     atlas.network_names[k], ha="center", va="center", rotation=rot, rotation_mode="anchor",
                     fontsize=fontsize, color="white" if _luminance(color) < 0.55 else "#222222", zorder=5)
 
+    thumbs = []
     if thumbnails:
         from .brain import plot_network_thumbnail
         r_th = 1.1 + 0.06 + thumbnail_size / 2
@@ -282,6 +294,7 @@ def plot_circle_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 2.0,
                 tax = owner.add_axes([x0, y0, x1 - x0, y1 - y0], projection="3d")
             view = (thumbnail_views or {}).get(atlas.network_names[k])
             plot_network_thumbnail(tax, atlas, k, view=view, atlas_img=atlas_img, data_dir=data_dir)
+            thumbs.append(tax)
 
     if legend:
         full = atlas.network_fullnames or atlas.network_names
@@ -291,4 +304,4 @@ def plot_circle_chord(W, atlas: Atlas, ax=None, top_pct: Optional[float] = 2.0,
                   fontsize=fontsize)
     if title:
         ax.set_title(title)
-    return len(w)
+    return _result("circle_chord", ax, ribbons, rows, cols, w, thumbs)

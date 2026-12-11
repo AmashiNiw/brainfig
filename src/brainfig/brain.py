@@ -15,6 +15,7 @@ import numpy as np
 from matplotlib.colors import Normalize
 
 from .atlas import Atlas
+from .layout import Plot, _cell
 
 VIEWS = {  # (hemisphere, elevation, azimuth)
     "lateral_left": ("left", 0, 180), "medial_left": ("left", 0, 0),
@@ -169,7 +170,7 @@ def _render(ax, coords, faces, sulc, face_vals, cmap, norm, elev, azim, alpha_bg
 
 def plot_brain(values, atlas: Atlas, views: Sequence[str] = ("lateral_left", "lateral_right",
                                                              "medial_left", "medial_right"),
-               ncols: int = 2, fig=None, cmap="YlOrRd", vmin=None, vmax=None,
+               ncols: int = 2, ax=None, fig=None, cmap="YlOrRd", vmin=None, vmax=None,
                threshold: Optional[float] = None, colorbar: bool = True, cbar_label: Optional[str] = None,
                title: Optional[str] = None, atlas_img=None, data_dir: Optional[str] = None,
                surface: str = "pial", mesh: str = "fsaverage5", panel_size: float = 2.4):
@@ -177,7 +178,11 @@ def plot_brain(values, atlas: Atlas, views: Sequence[str] = ("lateral_left", "la
 
     ROIs with ``|value| < threshold`` (or NaN) are left grey. Subcortical and cerebellar
     ROIs do not reach the cortical surface; show them with :func:`plot_brain_glass` or
-    :func:`plot_brain_nodes`. Returns ``(fig, axes)``.
+    :func:`plot_brain_nodes`.
+
+    Draws into the area of ``ax``, or into ``fig`` (a Figure or SubFigure), or a new figure.
+    Returns a :class:`~brainfig.Plot` with ``values["values"]``, the values as shown (NaN where
+    below ``threshold``).
     """
     v = np.asarray(values, float)
     if v.shape != (atlas.n_rois,):
@@ -191,13 +196,16 @@ def plot_brain(values, atlas: Atlas, views: Sequence[str] = ("lateral_left", "la
     norm = Normalize(vmin, vmax)
     cmap = plt.get_cmap(cmap)
     nrows = int(np.ceil(len(views) / ncols))
-    if fig is None:
-        fig = plt.figure(figsize=(panel_size * ncols * 1.25 + (0.8 if colorbar else 0), panel_size * nrows))
+    grid = dict(width_ratios=[1] * ncols + ([0.08] if colorbar else []), wspace=-0.05, hspace=-0.1)
+    if ax is not None:
+        fig, gs = _cell(ax, nrows, ncols + (1 if colorbar else 0), **grid)
+    else:
+        if fig is None:
+            fig = plt.figure(figsize=(panel_size * ncols * 1.25 + (0.8 if colorbar else 0), panel_size * nrows))
+        gs = fig.add_gridspec(nrows, ncols + (1 if colorbar else 0), left=0, right=0.86 if colorbar else 1,
+                              bottom=0, top=0.9 if title else 1, **grid)
     # ``fig`` may also be a SubFigure, so the brain can sit inside a larger figure
     _clear_subfigure_backgrounds(fig)
-    gs = fig.add_gridspec(nrows, ncols + (1 if colorbar else 0),
-                          width_ratios=[1] * ncols + ([0.08] if colorbar else []),
-                          left=0, right=0.86 if colorbar else 1, bottom=0, top=0.9 if title else 1, wspace=-0.05, hspace=-0.1)
     axes = []
     for i, view in enumerate(views):
         hemi, elev, azim = VIEWS[view]
@@ -207,16 +215,18 @@ def plot_brain(values, atlas: Atlas, views: Sequence[str] = ("lateral_left", "la
         fv = vert[faces]
         # a face takes a value only when all three corners do, so borders follow the ROI
         face_vals = np.where(np.isfinite(fv).all(1), np.nanmean(np.where(np.isfinite(fv), fv, 0), 1), np.nan)
-        ax = fig.add_subplot(gs[i // ncols, i % ncols], projection="3d")
-        _render(ax, coords, faces, sulc, face_vals, cmap, norm, elev, azim, 1.0)
-        axes.append(ax)
+        bax = fig.add_subplot(gs[i // ncols, i % ncols], projection="3d")
+        _render(bax, coords, faces, sulc, face_vals, cmap, norm, elev, azim, 1.0)
+        axes.append(bax)
+    mappable = plt.cm.ScalarMappable(norm=norm, cmap=cmap)
+    cbars = []
     if colorbar:
         cax = fig.add_subplot(gs[:, -1])
         cax.set_box_aspect(14)
-        fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=cmap), cax=cax, label=cbar_label)
+        cbars.append(fig.colorbar(mappable, cax=cax, label=cbar_label))
     if title:
         fig.suptitle(title)
-    return fig, axes
+    return Plot("brain", fig, axes, cbars, mappable, {"values": shown})
 
 
 def _clear_subfigure_backgrounds(fig):
@@ -235,6 +245,30 @@ def _clear_subfigure_backgrounds(fig):
     return root
 
 
+def _freeze_layout(fig):
+    """nilearn places its axes once, from the target axes' position; run a constrained
+    layout now and switch it off so later draws do not move the target away."""
+    engine = getattr(fig, "get_layout_engine", lambda: None)()
+    if engine is None or not hasattr(engine, "execute"):
+        return
+    if hasattr(fig, "draw_without_rendering"):  # a full layout pass, as at draw time
+        fig.draw_without_rendering()
+    else:
+        engine.execute(fig)
+    try:
+        fig.set_layout_engine("none")
+    except Exception:
+        fig.set_layout_engine(None)
+
+
+def _display_plot(kind, display, values):
+    """Plot for a nilearn display: its figure, its projection axes and colorbar axes."""
+    axes = [a.ax for a in getattr(display, "axes", {}).values()]
+    fig = axes[0].figure if axes else display.frame_axes.figure
+    cax = getattr(display, "_colorbar_ax", None)
+    return Plot(kind, fig, axes, [cax] if cax is not None else [], display, values)
+
+
 def _nilearn_target(axes, figure):
     """nilearn needs axes owned by the top-level figure; map axes inside a SubFigure to a
     rectangle in top-level figure coordinates instead."""
@@ -244,6 +278,7 @@ def _nilearn_target(axes, figure):
 
     owner = axes.figure
     root = _clear_subfigure_backgrounds(owner)
+    _freeze_layout(root)
     if owner is root:
         return axes, root
     corners = owner.transSubfigure.transform(axes.get_position().get_points())
@@ -254,15 +289,20 @@ def _nilearn_target(axes, figure):
 
 def plot_brain_glass(values, atlas: Atlas, display_mode: str = "lzry", cmap="YlOrRd", vmin=None, vmax=None,
                      threshold: Optional[float] = None, colorbar: bool = True, title: Optional[str] = None,
-                     atlas_img=None, data_dir: Optional[str] = None, axes=None, figure=None):
-    """Glass-brain projections of the painted ROI volume (shows subcortex and cerebellum)."""
+                     atlas_img=None, data_dir: Optional[str] = None, ax=None, fig=None):
+    """Glass-brain projections of the painted ROI volume (shows subcortex and cerebellum).
+
+    Draws into the area of ``ax``, or ``fig``, or a new figure. Returns a
+    :class:`~brainfig.Plot` whose ``artist`` is the nilearn display; ``colorbars`` holds the
+    colorbar axes.
+    """
     from nilearn import plotting
 
     img = paint(values, atlas, atlas_img, data_dir)
     v = np.asarray(values, float)
     vmin = np.nanmin(v) if vmin is None else vmin
     vmax = np.nanmax(v) if vmax is None else vmax
-    axes, figure = _nilearn_target(axes, figure)
+    axes, figure = _nilearn_target(ax, fig)
     # a tiny threshold keeps voxels outside every ROI transparent
     display = plotting.plot_glass_brain(
         img, display_mode=display_mode, cmap=cmap, colorbar=colorbar, title=title, plot_abs=False,
@@ -273,13 +313,16 @@ def plot_brain_glass(values, atlas: Atlas, display_mode: str = "lzry", cmap="YlO
         ticks = np.linspace(vmin, vmax, 5)  # replace nilearn's tick at the 1e-12 threshold
         cax.set_yticks(ticks)
         cax.set_yticklabels([f"{t:.2g}" for t in ticks])
-    return display
+    return _display_plot("brain_glass", display, {"image": img})
 
 
 def plot_brain_nodes(values, atlas: Atlas, cmap="YlOrRd", threshold: Optional[float] = None,
                      node_size=None, display_mode: str = "lzry", colorbar: bool = True,
-                     title: Optional[str] = None, axes=None, figure=None):
-    """ROI values as markers at ROI centroids on a glass brain; needs no labels volume."""
+                     title: Optional[str] = None, ax=None, fig=None):
+    """ROI values as markers at ROI centroids on a glass brain; needs no labels volume.
+
+    Draws like :func:`plot_brain_glass` and returns a :class:`~brainfig.Plot`.
+    """
     _require()
     from nilearn import plotting
 
@@ -290,10 +333,11 @@ def plot_brain_nodes(values, atlas: Atlas, cmap="YlOrRd", threshold: Optional[fl
     if node_size is None:
         lo, hi = np.nanmin(v[keep]), np.nanmax(v[keep])
         node_size = 10 + 60 * ((v[keep] - lo) / (hi - lo) if hi > lo else np.ones(keep.sum()))
-    axes, figure = _nilearn_target(axes, figure)
-    return plotting.plot_markers(v[keep], np.asarray(atlas.coords)[keep], node_cmap=cmap, node_size=node_size,
-                                 display_mode=display_mode, colorbar=colorbar, title=title, axes=axes,
-                                 figure=figure)
+    axes, figure = _nilearn_target(ax, fig)
+    display = plotting.plot_markers(v[keep], np.asarray(atlas.coords)[keep], node_cmap=cmap, node_size=node_size,
+                                    display_mode=display_mode, colorbar=colorbar, title=title, axes=axes,
+                                    figure=figure)
+    return _display_plot("brain_nodes", display, {"shown": keep})
 
 
 def _exposed_faces(mask: np.ndarray, affine: np.ndarray, stride: int = 1):
@@ -370,7 +414,7 @@ def plot_network_thumbnail(ax, atlas: Atlas, network: int, view: Optional[str] =
             member = np.isin(vertex_rois(atlas, hemi, atlas_img, data_dir, mesh), atlas.members(network))
         face_vals = np.where(member[faces].all(1), 1.0, np.nan)
         _render(ax, coords, faces, sulc, face_vals, ListedColormap([color]), Normalize(0, 1), elev, azim, 1.0)
-        return ax
+        return Plot("network_thumbnail", ax.figure, [ax], values={"view": view, "cortical": True})
 
     img = atlas_image(atlas, atlas_img, data_dir)
     lab = np.asarray(img.dataobj).astype(np.int64)
@@ -401,4 +445,4 @@ def plot_network_thumbnail(ax, atlas: Atlas, network: int, view: Optional[str] =
     except Exception:
         pass
     ax.set_axis_off()
-    return ax
+    return Plot("network_thumbnail", ax.figure, [ax], values={"view": view or "lateral_left", "cortical": False})
