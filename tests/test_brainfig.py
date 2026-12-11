@@ -512,3 +512,131 @@ def test_directed_check_scales_with_the_values(aal):
     A = np.random.default_rng(4).random((116, 116)) * 1e-9          # tiny but asymmetric
     assert np.allclose(A, A.T) and bf.is_directed(A)                # np.allclose's fixed atol misses it
     assert bf.plot_circle_chord(A, aal, top_pct=1)["n_edges"] == bf.plot_circle_chord(A, aal, top_pct=1, symmetric=False)["n_edges"]
+
+
+# ---------------------------------------------------------------------- issue 6: more plot types
+def _groups(atlas, effect=0.3, n=15, seed=0):
+    """Two symmetric stacks; group b has weaker DMN edges."""
+    rng = np.random.default_rng(seed)
+    base = _fc(atlas.n_rois, seed)
+
+    def stack():
+        X = base + 0.1 * rng.standard_normal((n,) + base.shape)
+        return (X + X.transpose(0, 2, 1)) / 2
+
+    a, b = stack(), stack()
+    dmn = atlas.members(list(atlas.network_names).index("DMN"))
+    b[:, dmn[:, None], dmn[None, :]] -= effect
+    return a, b, dmn
+
+
+def test_nbs_finds_the_injected_component(aal):
+    a, b, dmn = _groups(aal)
+    res = bf.nbs(a, b, threshold=3.0, n_perm=200)
+    assert res.p[0] < 0.05 and len(res.components) == res.p.size
+    m = res.mask
+    assert m.any() and (m == m.T).all() and not m.diagonal().any()
+    inside = np.zeros_like(m)
+    inside[np.ix_(dmn, dmn)] = True
+    assert (m & inside).sum() / m.sum() > 0.9                       # the effect is where it was put
+    assert (res.t[np.ix_(dmn, dmn)][m[np.ix_(dmn, dmn)]] < 0).all()  # b < a there
+    assert [c[1] for c in res.components] == sorted((c[1] for c in res.components), reverse=True)
+    assert "significant" in repr(res)
+    assert not bf.nbs(a, a + 0.0, n_perm=50).mask.any()             # no difference, nothing found
+    assert not bf.nbs(a, b, tail="greater", n_perm=50).mask.any()    # wrong direction
+    with pytest.raises(ValueError, match="undirected"):
+        bf.nbs(a + np.triu(np.ones(a.shape[1:]), 1), b, n_perm=5)
+
+
+def test_component_labels():
+    from brainfig.group import _component_sizes
+
+    sizes, lab = _component_sizes(7, np.array([0, 1, 4, 5]), np.array([1, 2, 5, 6]))
+    assert sorted(sizes[sizes > 0]) == [2, 2] and lab[0] == lab[1] != lab[2]
+
+
+def test_bh_adjust_matches_fdr():
+    p = np.random.default_rng(0).random(50) ** 3
+    q = bf.bh_adjust(p)
+    assert (q >= p).all() and np.array_equal(q <= 0.05, bf.fdr(p, 0.05))
+
+
+def test_graph_metrics(small):
+    # two triangles joined by one edge: 0-1-2 and 3-4-5, edge 2-3
+    W = np.zeros((6, 6))
+    for i, j in [(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5), (2, 3)]:
+        W[i, j] = W[j, i] = 1.0
+    assert np.array_equal(bf.degree(W), [2, 2, 3, 3, 2, 2])
+    two = bf.Atlas.from_assignment([0, 0, 0, 1, 1, 1], ["A", "B"])
+    P = bf.participation(W, two)
+    assert np.allclose(P[[0, 1, 4, 5]], 0) and np.isclose(P[2], 1 - (2 / 3) ** 2 - (1 / 3) ** 2)
+    assert np.allclose(bf.within_module_z(W, two), 0)               # equal own-network degree
+    D = np.random.default_rng(1).random((6, 6))
+    D = D + D.T
+    assert (bf.threshold(D, density=0.2) > 0).sum() == 2 * round(0.2 * 15)
+    assert (bf.threshold(D, value=1.5) >= 1.5).sum() == (bf.threshold(D, value=1.5) > 0).sum()
+    with pytest.raises(ValueError, match="undirected"):
+        bf.degree(np.triu(D))
+    nm = bf.network_metric(np.stack([W, W]), two, "within")
+    assert nm.shape == (2, 2) and np.allclose(nm, 1.0)
+    assert np.allclose(bf.network_metric(W, two, "between"), 1 / 9)
+
+
+def test_degree_and_hub_plots(aal):
+    W = _fc(116)
+    p = bf.plot_degree(W, aal, density=0.1)
+    assert p.kind == "degree" and p["degree"].shape == (116,) and len(p.artist) == 116
+    assert all(p["degree"][h] > p["degree"].mean() for h in p["hubs"])
+    q = bf.plot_degree(np.arange(116.0), aal)                       # precomputed values
+    assert q["hubs"][0] == 115
+    h = bf.plot_hubs(W, aal, z_hub=1.0, legend=True)
+    assert set(h["connector_hubs"]) | set(h["provincial_hubs"]) == set(h["hubs"])
+    assert (h["within_z"][h["hubs"]] >= 1.0).all()
+
+
+def test_group_distributions(aal):
+    a, b, _ = _groups(aal, n=12)
+    groups = {"HC": bf.network_metric(a, aal), "PD": bf.network_metric(b, aal)}
+    p = bf.plot_group_distributions(groups, aal, n_perm=500)
+    k = p["names"].index("DMN")
+    assert p["q"][k] < 0.05 and p["q"].shape == (len(aal.present),) and p["means"].shape == (2, 8)
+    assert [t.get_text() for t in p.ax.get_xticklabels()] == p["names"]
+    v = bf.plot_group_distributions({"x": np.arange(10.0), "y": np.arange(10.0) + 1, "z": np.ones(10)}, kind="violin")
+    assert "p" not in v.values                                     # stats only for two groups
+    with pytest.raises(ValueError, match="columns"):
+        bf.plot_group_distributions({"x": np.ones((5, 2)), "y": np.ones((5, 3))})
+
+
+def test_sc_fc_coupling(aal):
+    rng = np.random.default_rng(0)
+    SC = rng.random((116, 116))
+    SC = SC + SC.T
+    FC = 2 * SC + 1                                                  # perfectly coupled
+    assert np.allclose(bf.sc_fc_coupling(SC, FC), 1) and np.allclose(bf.sc_fc_coupling(SC, -FC, "pearson"), -1)
+    SC[0, 1:60] = SC[1:60, 0] = 0
+    c = bf.sc_fc_coupling(np.stack([SC, SC]), np.stack([FC, FC]))
+    assert c.shape == (2, 116) and np.allclose(c, 1)                 # zeros left out
+    from brainfig.coupling import _rank
+    assert np.array_equal(_rank(np.array([3.0, 1, 3, 2])), [2.5, 0, 2.5, 1])
+    p = bf.plot_sc_fc_scatter(SC, FC, aal, rois=["Precuneus_L", 5, "Thalamus_R"], ncols=2)
+    assert len(p.axes) == 3 and np.allclose(p["r"], 1) and p["rois"][1] == 5
+    q = bf.plot_sc_fc_scatter(SC, FC, aal, log_sc=True)
+    assert q["rois"] is None and np.isclose(q["r"][0], 1)
+    fig, axd = bf.panels("AB", figsize=(8, 4))
+    r = bf.plot_sc_fc_scatter(SC, FC, aal, rois=[0, 1, 2, 3], ax=axd["B"])
+    assert r.fig is not fig and all(a.figure is r.fig for a in r.axes)   # fills panel B's SubFigure
+
+
+def test_brain_edges(aal):
+    pytest.importorskip("nilearn")
+    W = _fc(116)
+    np.fill_diagonal(W, 0)
+    p = bf.brain.plot_brain_edges(W, aal, top_pct=1, display_mode="z")
+    r, c, w = p["edges"]
+    assert len(w) == round(0.01 * 116 * 115 / 2) and (r < c).all() and (np.diff(w) <= 0).all()
+    D = np.random.default_rng(3).random((116, 116))
+    q = bf.brain.plot_brain_edges(bf.load_matrix(D, aal), aal, max_edges=20, display_mode="z")
+    from matplotlib.patches import FancyArrow
+    assert len(q["edges"][0]) == 20 and any(isinstance(x, FancyArrow) for x in q.ax.patches)
+    s = bf.brain.plot_brain_edges(W - W.mean(), aal, absolute=True, top_pct=1, display_mode="z")
+    assert (s["edges"][2] < 0).any() or (s["edges"][2] > 0).all()

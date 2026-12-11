@@ -131,12 +131,61 @@ bf.brain.plot_brain(node_importance, atlas, threshold=0.5, cmap="winter_r",
                     cbar_label="Node importance")                        # lateral + medial, both hemispheres
 bf.brain.plot_brain_glass(node_importance, atlas)                        # glass brain: includes subcortex and cerebellum
 bf.brain.plot_brain_nodes(node_importance, atlas, threshold=0.5)         # markers at ROI centroids, no volume needed
+bf.brain.plot_brain_edges(fc, atlas, top_pct=1, node_values=node_importance)  # strongest edges between centroids
 img = bf.brain.paint(node_importance, atlas)                             # NIfTI with each ROI set to its value
 ```
 
 ![Glass brain: includes subcortex and cerebellum](docs/images/brain_glass.png)
 
+`plot_brain_edges` draws the top `top_pct` percent of edges (or those `>= threshold`; `absolute=True` ranks by `|W|`, for differences or t values) with nodes coloured by network. A directed matrix gets arrows. Only ROIs with a drawn edge are shown unless `all_nodes=True`.
+
+![Strongest edges on a glass brain](docs/images/brain_edges.png)
+
 Each surface vertex takes the most frequent ROI sampled between the white and pial surfaces, so region borders stay sharp. Subcortical and cerebellar ROIs do not reach the cortical surface; use the glass-brain or node view for them. Brain views take `ax=` like every other plot, or a matplotlib `SubFigure` as `fig=` (see `scripts/demo_xia_style.py`).
+
+## Hubs, SC–FC coupling and group statistics
+
+```python
+bf.plot_degree(fc, atlas, density=0.1)                 # degree per ROI by network; hubs > mean + 1 SD named
+bf.plot_hubs(fc, atlas, density=0.1, z_hub=1.5)        # participation vs within-network degree z
+bf.degree(fc, density=0.1); bf.participation(fc, atlas); bf.within_module_z(fc, atlas)
+```
+
+![Degree and hub roles](docs/images/degree_hubs.png)
+
+Graph measures use the strongest `density` share of edges, or the edges `>= value`, or else all positive edges, on undirected matrices. The atlas networks are the modules for participation and within-network degree, following Guimerà and Amaral (2005), whose hub cut-off is z ≥ 2.5. `plot_degree` also takes one value per ROI, e.g. a group's mean degree.
+
+```python
+coupling = bf.sc_fc_coupling(sc, fc)                   # per ROI; (subjects, N) for stacks
+bf.plot_sc_fc_scatter(sc, fc, atlas)                   # every edge; within-network edges coloured
+bf.plot_sc_fc_scatter(sc, fc, atlas, rois=["Precuneus_L", "Thalamus_L"])   # one panel per ROI
+bf.brain.plot_brain(coupling, atlas)                   # coupling on the cortex
+```
+
+![SC–FC scatter, all edges and per ROI](docs/images/sc_fc_scatter.png)
+
+A ROI's coupling is the Spearman correlation between its SC and FC profiles, using only the ROIs it is structurally connected to (Baum et al. 2020, *PNAS*). `method="pearson"` and `exclude_zero=False` change that.
+
+```python
+res = bf.nbs(ctrl, pd, threshold=3.0, n_perm=5000)     # Network-Based Statistic
+res                                                    # <NBSResult t > 3 (both), 7 components; significant at 0.05: 167 edges (p = 0.002)>
+bf.plot_group_difference(ctrl.mean(0), pd.mean(0), atlas, mask=res.mask)
+bf.brain.plot_brain_edges(res.t * res.mask, atlas, absolute=True, threshold=1e-9)
+
+groups = {"Controls": bf.network_metric(ctrl, atlas, "within"),    # (subjects, networks)
+          "Patients": bf.network_metric(pd, atlas, "within")}
+bf.plot_group_distributions(groups, atlas, ylabel="Mean within-network FC")
+```
+
+![Group distributions per network](docs/images/group_distributions.png)
+
+`nbs` follows Zalesky et al. (2010). Each edge gets a two-sample t statistic. Edges above `threshold` form connected components, and each component's p value is how often a random relabelling of the groups gives a component at least that large. That controls the family-wise error over components. `tail="greater"` or `"less"` tests one direction.
+
+`network_metric` gives one value per network for each subject:
+- `"within"` and `"between"`: mean edge weight inside the network, or between it and the other networks.
+- `"strength"`, `"degree"`, `"participation"`: the mean over the network's ROIs.
+
+`plot_group_distributions` takes any `{group: (subjects, K)}` values. With two groups, each column gets a permutation test, with Benjamini–Hochberg correction across columns (`bf.bh_adjust` gives the q values).
 
 ## Interactive figures in Jupyter
 

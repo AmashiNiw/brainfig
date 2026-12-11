@@ -2,7 +2,11 @@
 from .atlas import Atlas
 from .connectivity import Connectivity, is_directed, load_matrix
 from .chord import plot_chord, plot_circle_chord, top_edges
-from .group import fdr, permutation_test, plot_group_difference
+from .coupling import plot_sc_fc_scatter, sc_fc_coupling
+from .graph import (degree, network_metric, participation, plot_degree, plot_hubs, threshold,
+                    within_module_z)
+from .group import (NBSResult, bh_adjust, fdr, nbs, permutation_test, plot_group_difference,
+                    plot_group_distributions)
 from .layout import Plot, label_panels, panels
 from .matrix import (network_matrix, network_strength, plot_matrix, plot_network_matrix,
                      plot_network_strength, reorder)
@@ -17,6 +21,8 @@ __all__ = [
     "Atlas", "Connectivity", "load_matrix", "is_directed",
     "Plot", "panels", "label_panels", "reorder", "network_matrix", "network_strength", "plot_matrix",
     "plot_network_matrix", "plot_network_strength", "plot_chord", "plot_circle_chord", "top_edges",
-    "plot_group_difference", "permutation_test", "fdr", "paper", "figsize", "savefig",
+    "plot_group_difference", "plot_group_distributions", "permutation_test", "fdr", "bh_adjust", "nbs",
+    "NBSResult", "threshold", "degree", "participation", "within_module_z", "network_metric", "plot_degree",
+    "plot_hubs", "sc_fc_coupling", "plot_sc_fc_scatter", "paper", "figsize", "savefig",
     "shared_limits", "lighten", "YEO7_COLORS", "GMSSFUSE_COLORS",
 ]

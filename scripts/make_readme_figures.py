@@ -49,6 +49,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", default="docs/images")
     p.add_argument("--nilearn-data", default=None)
+    p.add_argument("--only", nargs="*", help="file names to (re)make, e.g. degree_hubs.png")
     a = p.parse_args()
     os.makedirs(a.out, exist_ok=True)
     rng = np.random.default_rng(7)
@@ -56,9 +57,10 @@ def main():
     fc, coupling, controls, patients, importance = synthetic(atlas, rng)
 
     def save(fig, name):
-        fig.savefig(os.path.join(a.out, name), dpi=DPI, bbox_inches="tight")
+        if not a.only or name in a.only:
+            fig.savefig(os.path.join(a.out, name), dpi=DPI, bbox_inches="tight")
+            print("wrote", name)
         plt.close(fig)
-        print("wrote", name)
 
     fig, axes = plt.subplots(1, 2, figsize=(10, 4.2), constrained_layout=True)
     bf.plot_matrix(fc, atlas, ax=axes[0], cmap="RdBu_r", center=0, title="plot_matrix", cbar_label="FC")
@@ -100,6 +102,48 @@ def main():
     bf.brain.plot_brain_glass(importance, atlas, fig=fig, threshold=0.4, vmin=0.4, vmax=1,
                               title="brain.plot_brain_glass", data_dir=a.nilearn_data)
     save(fig, "brain_glass.png")
+
+    more_plot_types(atlas, fc, controls, patients, importance, save, a.nilearn_data)
+
+
+def more_plot_types(atlas, fc, controls, patients, importance, save, nilearn_data):
+    """Edges on the brain, degree and hubs, SC-FC scatter, group distributions."""
+    rng = np.random.default_rng(11)  # its own stream, so the figures above stay as they were
+    sym = lambda x: (x + np.swapaxes(x, -1, -2)) / 2  # noqa: E731
+    controls, patients = sym(controls), sym(patients)
+    sc = np.abs(fc) * rng.gamma(2.0, 0.5, fc.shape) * (rng.random(fc.shape) > 0.35)
+    sc = sym(sc)
+    np.fill_diagonal(sc, 0)
+
+    fig = plt.figure(figsize=(9, 3))
+    bf.brain.plot_brain_edges(fc - np.eye(atlas.n_rois), atlas, fig=fig, top_pct=1, node_values=importance,
+                              title="brain.plot_brain_edges")
+    save(fig, "brain_edges.png")
+
+    # mostly distance decay, so edges cross network borders and participation varies
+    d = np.linalg.norm(atlas.coords[:, None] - atlas.coords[None], axis=2)
+    same = atlas.networks[:, None] == atlas.networks[None]
+    graph = sym(np.exp(-d / 30) + 0.15 * same + 0.1 * rng.random(d.shape))
+    fig = plt.figure(figsize=(11, 3.4), constrained_layout=True)
+    left, right = fig.subplots(1, 2, gridspec_kw=dict(width_ratios=[2.3, 1]))
+    bf.plot_degree(graph, atlas, ax=left, density=0.1, title="plot_degree")
+    bf.plot_hubs(graph, atlas, ax=right, density=0.1, z_hub=1.5, label=6, title="plot_hubs")
+    save(fig, "degree_hubs.png")
+
+    fig, ax = bf.panels("AB", figsize=(11, 4), labels=False)
+    fig.get_layout_engine().set(w_pad=0.1)
+    ax["A"].set_box_aspect(1)
+    bf.plot_sc_fc_scatter(sc, fc, atlas, ax=ax["A"], title="plot_sc_fc_scatter: all edges")
+    bf.plot_sc_fc_scatter(sc, fc, atlas, rois=["Precuneus_L", "Calcarine_L", "Thalamus_L", "Frontal_Sup_L"],
+                          ncols=2, ax=ax["B"])
+    save(fig, "sc_fc_scatter.png")
+
+    groups = {"Controls": bf.network_metric(controls, atlas, "within"),
+              "Patients": bf.network_metric(patients, atlas, "within")}
+    p = bf.plot_group_distributions(groups, atlas, ylabel="Mean within-network FC",
+                                    title="plot_group_distributions")
+    p.fig.set_size_inches(7, 3.2)
+    save(p.fig, "group_distributions.png")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""ROI values on the brain: cortical surface views, glass brain and node markers.
+"""ROI values on the brain: cortical surface views, glass brain, node markers and edges.
 
 Needs ``nilearn`` (and ``nibabel``): ``pip install brainfig[brain]``. The surface uses
 nilearn's bundled fsaverage5 meshes, so no surface download is needed. The bundled atlases
@@ -9,6 +9,7 @@ first use, or draw spheres around their coordinates (Power 264); pass
 from __future__ import annotations
 
 import os
+import warnings
 from typing import Optional, Sequence
 
 import matplotlib.pyplot as plt
@@ -354,6 +355,99 @@ def plot_brain_nodes(values, atlas: Atlas, cmap="YlOrRd", threshold: Optional[fl
                                     display_mode=display_mode, colorbar=colorbar, title=title, axes=axes,
                                     figure=figure)
     return _display_plot("brain_nodes", display, {"shown": keep})
+
+
+def plot_brain_edges(W, atlas: Atlas, top_pct: Optional[float] = 2.0, threshold: Optional[float] = None,
+                     max_edges: Optional[int] = None, absolute: bool = False, node_values=None,
+                     node_size=None, all_nodes: bool = False, edge_cmap=None, edge_vmin=None, edge_vmax=None,
+                     edge_width: float = 1.5, arrow_scale: float = 0.5, display_mode: str = "lzry",
+                     colorbar: bool = True, title: Optional[str] = None, ax=None, fig=None):
+    """The strongest connections drawn on a glass brain between ROI centroids.
+
+    Keeps the top ``top_pct`` percent of edges, or those ``>= threshold`` (by ``|W|`` with
+    ``absolute``, e.g. for differences or NBS t values), at most ``max_edges``. A symmetric
+    ``W`` gives one line per pair; a directed one (asymmetric, or a :class:`~brainfig.Connectivity`
+    loaded as directed) gives arrows, ``arrow_scale`` times nilearn's width. Nodes are coloured by network and sized by ``node_values``
+    if given; only ROIs with a drawn edge are shown unless ``all_nodes``.
+
+    Draws like :func:`plot_brain_glass`. Returns a :class:`~brainfig.Plot` whose ``artist`` is
+    the nilearn display, with ``values["edges"]`` (rows, cols, weights).
+    """
+    _require()
+    from nilearn import plotting
+
+    from .connectivity import is_directed
+
+    if atlas.coords is None:
+        raise ValueError(f"{atlas.name} has no ROI coordinates")
+    directed = getattr(W, "directed", None)
+    W = atlas.check(W).astype(float)
+    directed = is_directed(W) if directed is None else directed
+    n = atlas.n_rois
+    rows, cols = np.triu_indices(n, 1) if not directed else np.nonzero(~np.eye(n, dtype=bool))
+    vals = W[rows, cols]
+    score = np.abs(vals) if absolute else vals
+    ok = np.isfinite(score)
+    cut = threshold if threshold is not None else np.percentile(score[ok], 100 - top_pct)
+    keep = np.flatnonzero(ok & (score >= cut) & (vals != 0))
+    keep = keep[np.argsort(-score[keep], kind="stable")][:max_edges]
+    r, c, w = rows[keep], cols[keep], vals[keep]
+
+    nodes = np.arange(n) if all_nodes else np.unique(np.concatenate([r, c]))
+    if len(nodes) == 0:
+        raise ValueError("no edges pass the threshold")
+    pos = -np.ones(n, int)
+    pos[nodes] = np.arange(len(nodes))
+    A = np.zeros((len(nodes), len(nodes)))
+    A[pos[r], pos[c]] = w
+    if not directed:
+        A[pos[c], pos[r]] = w
+    if node_size is None:
+        if node_values is not None:
+            v = np.asarray(node_values, float)[nodes]
+            lo, hi = np.nanmin(v), np.nanmax(v)
+            node_size = 10 + 60 * ((v - lo) / (hi - lo) if hi > lo else np.ones(len(v)))
+        else:
+            node_size = 18
+    signed = (w < 0).any() and (w > 0).any()
+    if edge_cmap is None:  # one sign: a colormap without its near-white end
+        edge_cmap = "RdBu_r" if signed else _part("Blues_r", 0, 0.7) if (w < 0).all() else _part("YlOrRd", 0.3, 1)
+    if edge_vmin is None and edge_vmax is None:  # nilearn's default is symmetric around 0
+        m = np.abs(w).max()
+        if signed:
+            edge_vmin, edge_vmax = -m, m
+        else:  # at least 10% of the largest weight: nilearn's rounded colorbar needs some range
+            edge_vmin, edge_vmax = w.min(), w.max()
+            if w.max() > 0:
+                edge_vmin = min(edge_vmin, 0.9 * w.max())
+            else:
+                edge_vmax = max(edge_vmax, 0.9 * w.min())
+    axes, figure = _nilearn_target(ax, fig)
+    with warnings.catch_warnings():  # nilearn warns that an asymmetric matrix is drawn as directed
+        warnings.filterwarnings("ignore", message=".*not symmetric.*")
+        display = plotting.plot_connectome(
+            A, np.asarray(atlas.coords, float)[nodes],
+            node_color=[atlas.network_colors[k] for k in atlas.networks[nodes]], node_size=node_size,
+            edge_cmap=edge_cmap, edge_vmin=edge_vmin, edge_vmax=edge_vmax,
+            edge_kwargs={"linewidth": 0 if directed else edge_width}, display_mode=display_mode,
+            colorbar=colorbar, title=title, axes=axes, figure=figure,
+            node_kwargs={"edgecolors": "0.3", "linewidths": 0.3})
+    if directed:  # nilearn makes arrows 1-3 mm wide with heads three times that; thin them
+        from matplotlib.patches import FancyArrow
+
+        for a in getattr(display, "axes", {}).values():
+            for patch in a.ax.patches:
+                if isinstance(patch, FancyArrow) and getattr(patch, "_width", 0):
+                    wd = patch._width * arrow_scale
+                    patch.set_data(width=wd, head_width=3 * wd, head_length=4 * wd)
+    return _display_plot("brain_edges", display, {"edges": (r, c, w)})
+
+
+def _part(cmap, lo: float, hi: float):
+    """The ``lo``-``hi`` stretch of a colormap."""
+    from matplotlib.colors import ListedColormap
+
+    return ListedColormap(plt.get_cmap(cmap)(np.linspace(lo, hi, 256)), name=f"{cmap}_{lo}_{hi}")
 
 
 def _exposed_faces(mask: np.ndarray, affine: np.ndarray, stride: int = 1):
