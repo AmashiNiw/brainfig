@@ -17,6 +17,17 @@ YEO8_FULLNAMES = ("Subcortical/Cerebellar", "Visual", "Somatomotor", "Dorsal Att
                   "Ventral Attention", "Limbic", "Frontoparietal", "Default Mode")
 
 
+SCHAEFER_SIZES = (100, 200, 400)
+
+
+def _read_table(key: str) -> list:
+    path = os.path.join(_DATA, f"{key}.csv")
+    if not os.path.exists(path):
+        raise ValueError(f"the {key} table is not bundled in this install")
+    with open(path) as f:
+        return list(csv.DictReader(line for line in f if not line.startswith("#")))
+
+
 @dataclass(frozen=True)
 class Atlas:
     """A parcellation with one network label per ROI.
@@ -34,7 +45,7 @@ class Atlas:
     coords: Optional[np.ndarray] = None
     network_fractions: Optional[np.ndarray] = field(default=None, repr=False)
     codes: Optional[np.ndarray] = field(default=None, repr=False)  # label value of each ROI in the volume
-    volume: Optional[str] = field(default=None, repr=False)        # labels NIfTI path, or "nilearn:aal_spm12"
+    volume: Optional[str] = field(default=None, repr=False)        # labels NIfTI path, or "nilearn:..."
 
     def __post_init__(self):
         n = len(self.labels)
@@ -54,17 +65,42 @@ class Atlas:
 
     # ---------------------------------------------------------------- construction
     @classmethod
-    def load(cls, name: str = "aal116", networks: str = "yeo7") -> "Atlas":
-        """Load a bundled atlas. Available: ``"aal116"`` with ``networks="yeo7"``.
+    def available(cls) -> tuple:
+        """Names of the bundled atlases, for :meth:`load`."""
+        names = ("aal116",) + tuple(f"schaefer{n}" for n in SCHAEFER_SIZES)
+        return tuple(n for n in names if os.path.exists(os.path.join(_DATA, f"{n}.csv")))
 
-        The AAL-116 network table is built from voxel overlap with the Yeo et al. (2011)
-        7-network atlas, with a ``Sub`` network for subcortex and cerebellum; see
+    @classmethod
+    def load(cls, name: str = "aal116", networks: str = "yeo7") -> "Atlas":
+        """Load a bundled atlas; see :meth:`available`.
+
+        ``"aal116"``: AAL-116 with a network table built from voxel overlap with the Yeo et al.
+        (2011) 7-network atlas, plus a ``Sub`` network for subcortex and cerebellum; see
         ``scripts/build_aal116_yeo7.py`` and the header of ``data/aal116.csv``.
+
+        ``"schaefer100"``, ``"schaefer200"``, ``"schaefer400"``: Schaefer et al. (2018)
+        cortical parcellations in their 7-network order, where each parcel names its own Yeo
+        network; see ``scripts/build_schaefer.py``. Network names and colours match the AAL
+        table (without ``Sub``), so the same code works for both.
         """
-        if name.lower() != "aal116" or networks != "yeo7":
-            raise ValueError(f"no bundled atlas {name!r} with networks {networks!r}")
-        with open(os.path.join(_DATA, "aal116.csv")) as f:
-            rows = list(csv.DictReader(line for line in f if not line.startswith("#")))
+        key = name.lower().replace("-", "").replace("_", "")
+        if networks != "yeo7" or key not in cls.available():
+            raise ValueError(f"no bundled atlas {name!r} with networks {networks!r}; "
+                             f"have {', '.join(cls.available())} with yeo7")
+        rows = _read_table(key)
+        if key.startswith("schaefer"):
+            names = YEO8_NAMES[1:]
+            return cls(
+                name=f"Schaefer-{len(rows)} / Yeo-7",
+                labels=tuple(r["label"] for r in rows),
+                networks=np.array([names.index(r["network"]) for r in rows]),
+                network_names=names,
+                network_colors=YEO7_COLORS,
+                network_fullnames=YEO8_FULLNAMES[1:],
+                coords=np.array([[float(r[k]) for k in "xyz"] for r in rows]),
+                codes=np.array([int(r["code"]) for r in rows]),
+                volume=f"nilearn:schaefer_2018:{len(rows)}:7",
+            )
         frac_cols = [f"frac_{n}" for n in YEO8_NAMES[1:]]
         return cls(
             name="AAL-116 / Yeo-7",

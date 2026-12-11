@@ -1,9 +1,9 @@
 """ROI values on the brain: cortical surface views, glass brain and node markers.
 
 Needs ``nilearn`` (and ``nibabel``): ``pip install brainfig[brain]``. The surface uses
-nilearn's bundled fsaverage5 meshes, so no surface download is needed. Atlases with
-``volume="nilearn:aal_spm12"`` fetch the AAL volume through nilearn on first use;
-pass ``atlas_img`` (a path or image) to use a local copy.
+nilearn's bundled fsaverage5 meshes, so no surface download is needed. The bundled atlases
+fetch their labels volume (AAL SPM12, Schaefer 2018) through nilearn on first use; pass
+``atlas_img`` (a path or image) to use a local copy, or ``data_dir`` for nilearn's cache.
 """
 from __future__ import annotations
 
@@ -43,9 +43,16 @@ def atlas_image(atlas: Atlas, atlas_img=None, data_dir: Optional[str] = None):
         return nib.load(str(atlas_img)) if isinstance(atlas_img, (str, os.PathLike)) else atlas_img
     if atlas.volume is None:
         raise ValueError(f"{atlas.name} has no labels volume; pass atlas_img=")
-    if atlas.volume == "nilearn:aal_spm12":
+    if atlas.volume.startswith("nilearn:"):
         from nilearn import datasets
-        maps = datasets.fetch_atlas_aal(version="SPM12", data_dir=data_dir).maps
+        kind = atlas.volume.split(":")[1:]
+        if kind == ["aal_spm12"]:
+            maps = datasets.fetch_atlas_aal(version="SPM12", data_dir=data_dir).maps
+        elif kind[0] == "schaefer_2018":
+            maps = datasets.fetch_atlas_schaefer_2018(n_rois=int(kind[1]), yeo_networks=int(kind[2]),
+                                                      resolution_mm=1, data_dir=data_dir).maps
+        else:
+            raise ValueError(f"unknown nilearn atlas {atlas.volume!r}")
         return nib.load(maps) if isinstance(maps, (str, os.PathLike)) else maps
     return nib.load(atlas.volume)
 

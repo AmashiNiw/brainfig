@@ -231,3 +231,27 @@ def test_matrix_tick_labels_do_not_overlap(aal):
         assert not a.overlaps(b)
     from brainfig.matrix import _label_gap
     assert (np.diff(ax.get_xticks()) >= 1.4 * _label_gap(ax, 116)).all()  # 45-degree labels need 1/sin(45) room
+
+
+@pytest.mark.parametrize("n", [100, 200, 400])
+def test_schaefer_tables(n):
+    a = bf.Atlas.load(f"schaefer{n}")
+    assert a.n_rois == n and a.network_names == ("VS", "SM", "dAtt", "vAtt", "LM", "FP", "DMN")
+    assert list(a.codes) == list(range(1, n + 1)) and a.volume == f"nilearn:schaefer_2018:{n}:7"
+    hemi = np.array([lab[:2] for lab in a.labels])
+    assert (a.coords[hemi == "LH", 0] < 0).all() and (a.coords[hemi == "RH", 0] > 0).all()
+    # the parcel name carries its network
+    short = {"Vis": "VS", "SomMot": "SM", "DorsAttn": "dAtt", "SalVentAttn": "vAtt", "Limbic": "LM",
+             "Cont": "FP", "Default": "DMN"}
+    assert all(a.network_names[k] == short[lab.split("_")[1]] for lab, k in zip(a.labels, a.networks))
+    # same names and colours as the AAL table, so merges and palettes carry over
+    aal = bf.Atlas.load("aal116")
+    assert a.network_colors == aal.network_colors[1:]
+    a.merge_networks({"Att": ["dAtt", "vAtt"]})
+
+
+def test_load_errors():
+    assert "schaefer100" in bf.Atlas.available()
+    with pytest.raises(ValueError):
+        bf.Atlas.load("schaefer123")
+    assert bf.Atlas.load("Schaefer-100").n_rois == 100
