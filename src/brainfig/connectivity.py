@@ -30,12 +30,18 @@ class Connectivity(NDArrayOperatorsMixin):
     Use it wherever brainfig or numpy expects an array: ``np.asarray(m)`` is ``m.data``,
     indexing, arithmetic and array methods (``m.mean(0)``, ``m.T``) give plain arrays.
 
-    ``data``      ``(N, N)``, or ``(n_subjects, N, N)`` for a stack
-    ``directed``  False when every matrix is symmetric (up to rounding)
-    ``atlas``     the atlas the size was checked against, if any
-    ``subjects``  subject names of a stack loaded from files, else None
-    ``source``    where it came from
-    ``notes``     what the loader changed or noticed (axis moves, reordering, NaNs)
+    ``data``
+        ``(N, N)``, or ``(n_subjects, N, N)`` for a stack
+    ``directed``
+        False when every matrix is symmetric (up to rounding)
+    ``atlas``
+        the atlas the size was checked against, if any
+    ``subjects``
+        subject names of a stack loaded from files, else None
+    ``source``
+        where it came from
+    ``notes``
+        what the loader changed or noticed (axis moves, reordering, NaNs)
     """
 
     data: np.ndarray

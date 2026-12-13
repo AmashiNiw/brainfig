@@ -640,3 +640,15 @@ def test_brain_edges(aal):
     assert len(q["edges"][0]) == 20 and any(isinstance(x, FancyArrow) for x in q.ax.patches)
     s = bf.brain.plot_brain_edges(W - W.mean(), aal, absolute=True, top_pct=1, display_mode="z")
     assert (s["edges"][2] < 0).any() or (s["edges"][2] > 0).all()
+
+
+def test_synthetic_dataset():
+    d = bf.datasets.synthetic("schaefer100", n_subjects=5, seed=1)
+    n = d.atlas.n_rois
+    assert d.fc.shape == d.sc.shape == d.coupling.shape == (n, n) and d.controls.shape == (5, n, n)
+    assert not bf.is_directed(d.fc) and not bf.is_directed(d.sc) and bf.is_directed(d.coupling)
+    assert not bf.is_directed(d.controls) and (d.sc >= 0).all() and 0.2 < (d.sc == 0).mean() < 0.5
+    dmn = d.atlas.members(list(d.atlas.network_names).index("DMN"))
+    gap = (d.controls - d.patients).mean(0)[np.ix_(dmn, dmn)].mean()
+    assert np.isclose(gap, 0.12, atol=0.02)
+    assert np.array_equal(bf.datasets.synthetic(seed=3).fc, bf.datasets.synthetic(seed=3).fc)

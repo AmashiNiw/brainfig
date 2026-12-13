@@ -151,12 +151,17 @@ def _component_sizes(n, rows, cols):
 class NBSResult:
     """Result of :func:`nbs`.
 
-    ``t``           ``(N, N)`` t statistic of group b - group a
-    ``threshold``   the primary t threshold
-    ``components``  ``[(mask, n_edges, p), ...]`` for each connected component of supra-threshold
-                    edges, largest first; ``mask`` is an ``(N, N)`` boolean matrix
-    ``null``        largest component size in each permutation
-    ``alpha``       the family-wise error rate used for ``mask``
+    ``t``
+        ``(N, N)`` t statistic of group b - group a
+    ``threshold``
+        the primary t threshold
+    ``components``
+        ``[(mask, n_edges, p), ...]`` for each connected component of supra-threshold
+        edges, largest first; ``mask`` is an ``(N, N)`` boolean matrix
+    ``null``
+        largest component size in each permutation
+    ``alpha``
+        the family-wise error rate used for ``mask``
     """
 
     t: np.ndarray

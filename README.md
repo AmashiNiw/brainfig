@@ -2,6 +2,8 @@
 
 Atlas-aware figures for brain connectivity and cross-modal coupling (SC↔FC, group differences), so the network ordering, boundaries, labels and colours come from the atlas instead of being re-coded in every notebook.
 
+**Documentation:** <https://amashiniw.github.io/brainfig/>. It has a guide, an API reference and a gallery of examples that run on synthetic data (`bf.datasets.synthetic()`).
+
 <p align="center">
   <img src="docs/images/circle_chord.png" width="44%" alt="Full-circle chord with network thumbnails">
   <img src="docs/images/brain_surface.png" width="50%" alt="ROI values on the cortical surface">

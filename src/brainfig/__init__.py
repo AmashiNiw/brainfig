@@ -13,7 +13,7 @@ from .matrix import (network_matrix, network_strength, plot_matrix, plot_network
 from .style import (GMSSFUSE_COLORS, YEO7_COLORS, figsize, lighten, paper, savefig,
                     shared_limits)
 
-from . import brain  # noqa: F401  (needs nilearn only when called)
+from . import brain, datasets  # noqa: F401  (brain needs nilearn only when called)
 
 __version__ = "0.1.0"
 

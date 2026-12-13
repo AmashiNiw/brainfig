@@ -16,11 +16,16 @@ import matplotlib.pyplot as plt
 class Plot:
     """The result of a brainfig plot.
 
-    ``fig``        the Figure (or SubFigure) drawn on
-    ``axes``       the axes the plot drew into; ``ax`` is the first
-    ``colorbars``  colorbars added, in panel order; ``colorbar`` is the first
-    ``artist``     the main artist: the image, the ribbon collection, the bars, or the nilearn display
-    ``values``     what the plot computed, e.g. ``"matrix"``, ``"edges"``, ``"diff"``; also ``plot[key]``
+    ``fig``
+        the Figure (or SubFigure) drawn on
+    ``axes``
+        the axes the plot drew into; ``ax`` is the first
+    ``colorbars``
+        colorbars added, in panel order; ``colorbar`` is the first
+    ``artist``
+        the main artist: the image, the ribbon collection, the bars, or the nilearn display
+    ``values``
+        what the plot computed, e.g. ``"matrix"``, ``"edges"``, ``"diff"``; also ``plot[key]``
     """
 
     kind: str

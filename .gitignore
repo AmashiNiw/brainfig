@@ -5,3 +5,7 @@ __pycache__/
 repro_figures/
 build/
 dist/
+docs/_build/
+docs/auto_examples/
+docs/generated/
+docs/sg_execution_times.rst
